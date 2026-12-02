@@ -1,237 +1,314 @@
 code_boss chunk 1
-number 48
-made 2026-11-27T22:16:53.184Z
+number 50
+made 2026-12-02T21:44:37.316Z
 message 3 changes
 message
-message - The sandbox command keeps every run's words in sandbox-log.txt, and a run that fails or shows nothing waits for Enter
-message - An installed container run again with its saved GitLab token refused opens the install window to ask for one, not ends
-message - A GitLab user and token entered in the install window are saved once GitLab accepts them
-before 28746387d69d8ee07f56b2cc
-after ab0ab842ccf400fb97d708bb
-files 5
+message - A big JSON result is also read in one snippet, and the prompt says a result past 48 KB goes to a file
+message - The "Code Boss (unsafe)" and "Stop Code Boss" shortcuts are retired and taken off the Desktop
+message - devenv starts from the newest release folder, names where its shortcuts went, and says the dev tool is not running yet
+before 05df5923b2f2cd3c951199a0
+after a5488c00ab4f82e7d84ea803
+files 11
 left 0
-check 9150f233165b9115
+check d25f25833b0e6729
 
 === change scripts/build-number.txt
-base 8ebbb2ca1dd46145acf3ec82
-new 6bf920d7f5d19223bbc2889b
+base 724cde44c6f516a5b3b1a253
+new 91ba716fa9e7ea2fcbad360c
 @@ 1 -1 +1
--2995
-+2998
+-3001
++3004
+=== change src/agent/big-file-how.mjs
+base dfcb613ce770407ffcc61fe4
+new c990968489faa88a39672ebe
+@@ 11 -0 +4
++// JSON too (the Inspector, 2026-12-01): a snippet's big JSON result was given only "readJson() it and pick out what you
++// need", without the ONE-snippet rule, and the agent read it back a piece a step - four turns of readJson().slice().
++const NO_PAGING = ' Do not page through it a part at a time, step after step - only when you really need every line of it.';
++
+@@ 14 -1 +1
+-  if (json) return `It is JSON: in a snippet, const data = await readJson(${q}) gives your code the parsed data - pick out what you need and return only that.`;
++  if (json) return `It is JSON. Get what you need from it in ONE snippet, not a piece of it a step: const data = await readJson(${q}) gives your code the parsed data - look through it in code (filter, find, the keys you need) and return only what matters.` + NO_PAGING;
+@@ 20 -1 +1
+-    + ' Do not page through it a part at a time, step after step.';
++    + NO_PAGING;
 === change src/agent/sandbox-cmd.mjs
-base e2bbafe19e73f3a001e4b670
-new b08aafaef5b9042cc1a6cb03
-@@ 37 -1 +1
--import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync, renameSync } from 'node:fs';
-+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync, renameSync, appendFileSync, statSync } from 'node:fs';
-@@ 43 -1 +1
--import { runSetupWindow, sbuOpenWindow, sbuFindChrome, sbuBrowserProfile } from './sandbox-setup-ui.mjs';
-+import { runSetupWindow, sbuOpenWindow, sbuFindChrome, sbuBrowserProfile, sbuTokenRefused } from './sandbox-setup-ui.mjs';
-@@ 745 -3 +19
--  const r = await sbcCommand(argv, opts);
--  const o = sbcParseArgs(argv);
--  if (opts.hold && r.code !== 0 && ['open-window', 'start-container', 'kill'].some((f) => o.flags.has(f))) await sbcPressEnter(opts.log);
-+  // EVERY RUN'S WORDS ARE KEPT, in .code_boss\sandbox-log.txt (production, 2026-11-27, a developer re-running the
-+  // installer: "the terminal window displays for a second, writes some status text, then disappears, and nothing else
-+  // happens" - what it said was gone with the window)
-+  const base = opts.log || ((s) => console.log(s));
-+  const home = opts.home || (opts.env || process.env).CB_HOME || homedir();
-+  const logFile = path.join(home, '.code_boss', 'sandbox-log.txt');
-+  try {
-+    mkdirSync(path.dirname(logFile), { recursive: true });
-+    if (existsSync(logFile) && statSync(logFile).size > 512 * 1024) { const t = readFileSync(logFile, 'utf8'); writeFileSync(logFile, t.slice(-256 * 1024)); }
-+    appendFileSync(logFile, `\n=== ${new Date().toISOString()} sandbox ${argv.join(' ')}\n`);
-+  } catch { /* the console still has it */ }
-+  const log = (s) => { base(s); try { appendFileSync(logFile, String(s) + '\n'); } catch { /* the console still has it */ } };
-+  let noWindow = false;
-+  const r = { ...(await sbcCommand(argv, { ...opts, log, onNoWindow: () => { noWindow = true; } })) };
-+  if (noWindow) r.noWindow = true;
-+  try { appendFileSync(logFile, `=== exit ${r.code}${r.noWindow ? ' (no window was opened)' : ''}\n`); } catch { /* as above */ }
-+  // A RUN THAT FAILED, OR SHOWED NOTHING, WAITS FOR ENTER - its window would otherwise close with the reason in it. Every
-+  // run started by hand, not only the shortcuts' (sbcPressEnter: only with somebody at a terminal)
-+  if (opts.hold && (r.code !== 0 || r.noWindow)) { log(`         (all of this is also in ${logFile})`); await sbcPressEnter(log); }
-@@ 751 -1 +1
--async function sbcCommand(argv, { log = (s) => console.log(s), env = process.env, home = env.CB_HOME || homedir(), updateSource = '', confirm = sbcConfirm, self = sbcSelfCommand() } = {}) {
-+async function sbcCommand(argv, { log = (s) => console.log(s), env = process.env, home = env.CB_HOME || homedir(), updateSource = '', confirm = sbcConfirm, self = sbcSelfCommand(), onNoWindow = () => {} } = {}) {
-@@ 779 -1 +1
--    if (window && !opened) log('         (Google Chrome was not found, so no window was opened for you)');
-+    if (window && !opened) { log('         (Google Chrome was not found, so no window was opened for you)'); onNoWindow(); }
-@@ 859 -1 +2
--  const needSource = !source, needToken = /^https?:/i.test(source) && !creds.token;
-+  const needSource = !source;
-+  let needToken = /^https?:/i.test(source) && !creds.token, refusedToken = false;
-@@ 878 -2 +16
--    catch (e) { log(`sandbox: could not get the image at '${tag}': ${e.message}`); return { code: 2 }; }
--    if (!remote) { log(`sandbox: could not get the image at '${tag}': there is no such tag in the repository`); noImageHint(); return { code: 2 }; }
-+    catch (e) {
-+      // GITLAB TURNED THE SAVED TOKEN DOWN (production, 2026-11-27, an installed developer running it again: "could not
-+      // get the image at 'sandbox-production': the repository could not be reached: ... fatal: could not read Username
-+      // for 'https://...': terminal prompts disabled" - and the command ended there, with nothing to fix it from): the
-+      // install window opens and asks for a GitLab user and token first, as an install whose download was refused does
-+      if (sbuTokenRefused(source, e.message) && window && !o.flags.has('yes')) {
-+        log(`sandbox: GitLab did not accept the GitLab access token saved on this machine (${path.join(cbDir, 'gitlab-creds.json')}) - the install window asks for one`);
-+        needToken = true; refusedToken = true;
-+      } else {
-+        log(`sandbox: could not get the image at '${tag}': ${e.message}`);
-+        if (sbuTokenRefused(source, e.message)) log(`         (GitLab did not accept the token saved in ${path.join(cbDir, 'gitlab-creds.json')}: pass --gl-user and --gl-token, or run it without --yes / --no-browser to be asked for one)`);
-+        return { code: 2 };
-+      }
-+    }
-+    if (refusedToken) { /* asked for in the install window, below */ }
-+    else if (!remote) { log(`sandbox: could not get the image at '${tag}': there is no such tag in the repository`); noImageHint(); return { code: 2 }; }
-@@ 890 -1 +1
--  if (installed && pending) log(`sandbox: a newer image is on channel ${tag}`);
-+  if (installed && pending && !refusedToken) log(`sandbox: a newer image is on channel ${tag}`);
-@@ 904 -0 +2
-+      // (a user and token entered in the window that GitLab took: kept for the next run - anything else in the file stays)
-+      saveCreds: (c) => { const f = path.join(cbDir, 'gitlab-creds.json'); writeFileSync(f, JSON.stringify({ ...sbcReadJson(f), user: String(c.user || ''), token: String(c.token || '') }, null, 2) + '\n'); },
-=== change src/agent/sandbox-setup-ui.mjs
-base 88dadce21501ed72a1de81b8
-new b988e0b4b6dcbe3a1c4f9eba
-@@ 26 -0 +8
+base b08aafaef5b9042cc1a6cb03
+new c67d5cbb465be37117ecbb23
+@@ 44 -1 +1
+-import { lcMakeShortcut, lcLnkArguments, lcIsAppShortcut, LC_UNSAFE_SHORTCUT, lcWindowsDesktop } from '../launch-cmd.mjs';
++import { lcMakeShortcut, lcLnkArguments, lcRetireShortcuts, lcWindowsDesktop } from '../launch-cmd.mjs';
+@@ 255 -2 +2
+- * the app's own launcher (code_boss outside the container) names its shortcut "Code Boss (unsafe)", and one it made
+- * under the old name is renamed so when the container's is made. Only a "Code Boss" that is neither (someone else's)
++ * the app's own launcher's shortcuts ("Code Boss (unsafe)", "Stop Code Boss", and its "Code Boss" from before) are
++ * retired (2026-12-02) and taken off when the container's are made. Only a "Code Boss" that is neither (someone else's)
+@@ 341 -8 +3
+-  // the app's own launcher's "Code Boss" from before it was "Code Boss (unsafe)": renamed, so the name is the container's
+-  {
+-    const f = path.join(desktop, 'Code Boss.lnk'), to = path.join(desktop, LC_UNSAFE_SHORTCUT + '.lnk');
+-    if (existsSync(f) && lcIsAppShortcut(f)) {
+-      try { if (existsSync(to)) rmSync(f, { force: true }); else renameSync(f, to); log(`sandbox: the "Code Boss" that runs code_boss outside the container is "${LC_UNSAFE_SHORTCUT}" now`); }
+-      catch (e) { log(`sandbox: NOTE the old "Code Boss" (outside the container) could not be renamed: ${e.message}`); }
+-    }
+-  }
++  // the app's own launcher's shortcuts - "Code Boss" from before it was "Code Boss (unsafe)", "Code Boss (unsafe)" and
++  // "Stop Code Boss" - are retired (the developer, 2026-12-02; LC_RETIRED_SHORTCUTS): taken off, so "Code Boss" is the container's
++  lcRetireShortcuts(desktop, (m) => log('sandbox: ' + m));
+@@ 363 -1 +1
+-/** --uninstall: this folder's shortcuts go (another folder's, and the app's own "Code Boss (unsafe)", stay); and the icons, once no shortcut is left to show them. */
++/** --uninstall: this folder's shortcuts go (another folder's stay); and the icons, once no shortcut is left to show them. */
+=== change src/agent/worker-prompt.mjs
+base a4e5ddb13324a27e39053550
+new fb25d0cd61900391cc7f52b5
+@@ 135 -1 +1
+-    '  WHAT COMES BACK — the snippet\'s result (or its error), then a record of what it did, in order: every call and how it ended - what it returned only when that is short (otherwise its size: "771 lines", "exit 0 · 16 lines of output"), why it failed always in full - your console.log lines, each parallel() branch in its own section. So RETURN what you need from the snippet: the record does not carry the values. Every call\'s whole result is in the snippet\'s log, .code_boss/logs/….log, named at the end - read() or search() it if what you returned was not enough; do not re-run the snippet to find out what happened. A PLUGIN\'S BIG OUTPUT MAY COME BETWEEN "⟦once <key>⟧" AND "⟦/once⟧" (a page snapshot, say): return it AS IT IS - whole, alone or as a field - and keep the marks; you are given it whole the first time, and while that one is still in your conversation a later one under the same key comes as "unchanged" or as only the lines that changed. A slice of it loses that and comes whole.',
++    '  WHAT COMES BACK — the snippet\'s result (or its error), then a record of what it did, in order: every call and how it ended - what it returned only when that is short (otherwise its size: "771 lines", "exit 0 · 16 lines of output"), why it failed always in full - your console.log lines, each parallel() branch in its own section. So RETURN what you need from the snippet: the record does not carry the values. RETURN ONLY WHAT YOU NEED, FILTERED IN THE SNIPPET: a result past 48 KB is not handed back at all - it goes to a file and you get its name - so do not return whole files from read() or whole call results unfiltered; search them or pick out the lines in code first. When a result does go to a file, get what you need from it in ONE more snippet (search it, or readJson()/read() it and filter in code), not a part of it a step. Every call\'s whole result is in the snippet\'s log, .code_boss/logs/….log, named at the end - read() or search() it if what you returned was not enough; do not re-run the snippet to find out what happened. A PLUGIN\'S BIG OUTPUT MAY COME BETWEEN "⟦once <key>⟧" AND "⟦/once⟧" (a page snapshot, say): return it AS IT IS - whole, alone or as a field - and keep the marks; you are given it whole the first time, and while that one is still in your conversation a later one under the same key comes as "unchanged" or as only the lines that changed. A slice of it loses that and comes whole.',
+=== change src/deploy-cmd.mjs
+base c0df540b740e9f900e55d734
+new 96486195774ad698c83ff317
+@@ 307 -4 +2
+-// already put code-boss.mjs in app/). This drops the shortcut icons into app/ and (re)points "Code Boss" +
+-// "Stop Code Boss" at node.exe running the installed bundle's launch subcommand — because launch's own shortcut
+-// creation only writes them once and never updates where they point, so an old shortcut would keep running an old
+-// path. Best-effort: never fails the setup run. (Replaced launch.vbs — security policy blocks .vbs/.hta.)
++// already put code-boss.mjs in app/). This drops the icons into app/ and takes the retired "Code Boss (unsafe)" and
++// "Stop Code Boss" shortcuts off the Desktop (2026-12-02, below). Best-effort: never fails the setup run.
+@@ 323 -6 +7
+-    // (Re)point the "Code Boss (unsafe)" + "Stop Code Boss" desktop shortcuts at node.exe running `app\code-boss.mjs launch`,
+-    // ("Code Boss" is the container's - the developer, 2026-11-14; this one's old "Code Boss", node running this same
+-    // code-boss.mjs and nothing else, goes)
+-    // via PowerShell COM (handles a redirected/OneDrive Desktop). q() single-quotes a path AND DOUBLES any embedded
+-    // single quote (a home path may contain an apostrophe, e.g. C:\Users\O'Brien). WindowStyle=7 opens the brief
+-    // bootstrap console minimized. A .lnk is not a script, so it runs even where .vbs is blocked.
++    // RETIRED (the developer, 2026-12-02: "yes please retire"): "Code Boss (unsafe)" and "Stop Code Boss" are no longer
++    // made. A bare `node code-boss.mjs` outside the container starts the container (since 2026-11-16), and --kill is
++    // refused there, so neither did what its name said; code_boss outside the container is the dev tool's "Code Boss
++    // Dev" (devenv). The ones an earlier setup made - and its "Code Boss" from before - are taken off the Desktop:
++    // only a shortcut whose arguments are exactly this app's ("<app>\code-boss.mjs", with --kill or nothing), so the
++    // container's "Code Boss" and anyone else's stay. Via PowerShell COM (handles a redirected/OneDrive Desktop);
++    // q() single-quotes a path AND DOUBLES any embedded single quote (C:\Users\O'Brien).
+@@ 332 -4 +1
+-      const ico = path.join(appDir, 'orange-star.ico');
+-      const stopIco = path.join(appDir, 'stop-icon.ico');
+-      const node = process.execPath;
+-      // A RUN WITH ITS OWN CB_HOME (a test) KEEPS ITS SHORTCUTS THERE (2026-10-30: a release test run with a temporary
++      // A RUN WITH ITS OWN CB_HOME (a test) KEEPS TO ITS OWN DESKTOP (2026-10-30: a release test run with a temporary
+@@ 338 -1 +0
+-      if (ownDesktop) await mkdir(ownDesktop, { recursive: true });
+@@ 340 -8 +2
+-        `$o=(Join-Path $d 'Code Boss.lnk'); if (Test-Path -LiteralPath $o) { $x=$ws.CreateShortcut($o); if ($x.Arguments -eq ${q('"' + appMjs + '"')}) { Remove-Item -LiteralPath $o -Force } }; ` +
+-        `$s=$ws.CreateShortcut((Join-Path $d 'Code Boss (unsafe).lnk')); $s.Description='Code Boss outside the container: not sandboxed'; ` +
+-        `$s.TargetPath=${q(node)}; $s.Arguments=${q('"' + appMjs + '"')}; $s.WorkingDirectory=${q(homeCb)}; $s.WindowStyle=7; ` +
+-        `if (Test-Path ${q(ico)}) { $s.IconLocation=${q(ico)} }; $s.Save(); ` +
+-        `$k=$ws.CreateShortcut((Join-Path $d 'Stop Code Boss.lnk')); ` +
+-        `$k.TargetPath=${q(node)}; $k.Arguments=${q('"' + appMjs + '" --kill')}; $k.WorkingDirectory=${q(homeCb)}; $k.WindowStyle=7; ` +
+-        `$k.Description='Force-stop all Code Boss processes'; ` +
+-        `if (Test-Path ${q(stopIco)}) { $k.IconLocation=${q(stopIco)} } elseif (Test-Path ${q(ico)}) { $k.IconLocation=${q(ico)} }; $k.Save()`;
++        `foreach ($n in @('Code Boss','Code Boss (unsafe)','Stop Code Boss')) { $o=(Join-Path $d ($n + '.lnk')); ` +
++        `if (Test-Path -LiteralPath $o) { $x=$ws.CreateShortcut($o); if ($x.Arguments -eq ${q('"' + appMjs + '"')} -or $x.Arguments -eq ${q('"' + appMjs + '" --kill')}) { Remove-Item -LiteralPath $o -Force } } }`;
+@@ 815 -2 +2
+-    if (localLauncher.ok) console.log(`setup: refreshed this machine's desktop shortcuts${localLauncher.shortcut ? ' → they now run `node "' + localLauncher.appMjs + '"`' : ' (not updated — run `node app\\code-boss.mjs`)'}.`);
+-    else console.log(`setup: ⚠ could not refresh the local shortcuts (${localLauncher.reason}); your existing app still runs the new build.`);
++    if (localLauncher.ok && localLauncher.shortcut) console.log(`setup: the retired "Code Boss (unsafe)" and "Stop Code Boss" shortcuts are off this machine's Desktop (code_boss outside the container is "Code Boss Dev": node code-boss-setup.mjs devenv).`);
++    else if (!localLauncher.ok) console.log(`setup: ⚠ could not refresh the local app's icons (${localLauncher.reason}); your existing app still runs the new build.`);
+@@ 821 -1 +0
+-    console.log(`\`launch\` self-installs the bundle into ~/.code_boss/app, starts the server, opens Chrome, and drops desktop shortcuts (best-effort) so later launches are one click.`);
+=== change src/devenv.mjs
+base c3b81d00d8953064a2c4a0ee
+new 13d1ab4c5498d0f6263300e3
+@@ 329 -2 +3
+-  const ps = (own ? `$d=${q(own)}; ` : `$d=[Environment]::GetFolderPath('Desktop'); `) + `$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut((Join-Path $d ${q(name + '.lnk')})); `
+-    + `$s.TargetPath=${q(target)}; $s.Arguments=${q(args)}; $s.WorkingDirectory=${q(cwd)}; $s.Description=${q(desc)}; $s.Save()`;
++  const ps = `$ErrorActionPreference='Stop'; ` + (own ? `$d=${q(own)}; ` : `$d=[Environment]::GetFolderPath('Desktop'); `) + `$f=(Join-Path $d ${q(name + '.lnk')}); $w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut($f); `
++    + `$s.TargetPath=${q(target)}; $s.Arguments=${q(args)}; $s.WorkingDirectory=${q(cwd)}; $s.Description=${q(desc)}; $s.Save(); `
++    + `if (-not (Test-Path -LiteralPath $f)) { Write-Output ('NOT THERE ' + $f); exit 3 }; Write-Output ('MADE ' + $f)`;
+@@ 332 -1 +5
+-  return r.status === 0;
++  const out = String(r.stdout || '');
++  const made = /^MADE (.+)$/m.exec(out);
++  if (r.status === 0 && made) return { ok: true, file: made[1].trim() };
++  const gone = /^NOT THERE (.+)$/m.exec(out);
++  return { ok: false, why: gone ? `saved, but ${gone[1].trim()} is not there afterwards` : devenvTail(r.stderr || out || r.error?.message || 'powershell failed', 200) };
+@@ 348 -1 +0
+-  const srcRepo = path.resolve(val('--src') || 'code_boss-src');
+@@ 350 -0 +11
++  // THE RELEASE TO START FROM (prod, 2026-12-02: devenv took D:\code\code_boss\code_boss-src, an extract left from
++  // build 2733, while the container ran 3003 - the release window builds in the folder build-config.json names, or one
++  // inside the project folder). --src as given; else, of the folders a release is built in, the one with the newest build.
++  const relCfg = devenvReadJson(path.join(profile, '.code_boss', 'build-config.json')) || {};
++  const srcCandidates = val('--src') ? [path.resolve(val('--src'))]
++    : [relCfg.releaseDir, 'code_boss-src', path.join('code_boss-project', 'code_boss-src')].filter(Boolean).map((d) => path.resolve(String(d)))
++      .filter((d, i, all) => all.findIndex((x) => devenvSamePath(x, d)) === i);
++  const srcBuild = (d) => Number(devenvBuildOf(path.join(d, 'dist', 'code-boss.mjs'))) || 0;
++  const srcFound = srcCandidates.filter((d) => existsSync(path.join(d, '.git'))).sort((a, b) => srcBuild(b) - srcBuild(a));
++  const srcRepo = srcFound[0] || srcCandidates[0];
++  if (!val('--src') && srcFound.length > 1) log(`the release folder is ${srcRepo} (build ${srcBuild(srcRepo) || '?'}), the newest of ${srcFound.map((d) => `${d} (${srcBuild(d) || '?'})`).join(', ')}`);
+@@ 378 -0 +3
++    // (a clone made from another release folder - an older one - follows the one chosen now)
++    const relUrl = String(devenvGit(p.source, ['remote', 'get-url', 'release'], { allowFail: true }).stdout).trim();
++    if (relUrl && !devenvSamePath(relUrl, srcRepo)) { devenvGit(p.source, ['remote', 'set-url', 'release', srcRepo]); log(`the release it merges from is now ${srcRepo} (was ${relUrl})`); }
+@@ 424 -1 +5
+-  } else log(`the dev tool keeps build ${devenvBuildOf(p.toolBundle) || '?'} (--update-tool replaces it with this release's)`);
++  } else {
++    log(`the dev tool keeps build ${devenvBuildOf(p.toolBundle) || '?'} (--update-tool replaces it with this release's)`);
++    const toolB = Number(devenvBuildOf(p.toolBundle)) || 0, relB = srcBuild(srcRepo);
++    if (toolB && relB > toolB) warnings.push(`the dev tool is build ${toolB}, older than this release's ${relB} - devenv --update-tool moves it to ${relB} (the one it has is kept)`);
++  }
+@@ 439 -0 +4
++  {
++    const contB = Number(devenvBuildOf(containerApp)) || 0, relB = srcBuild(srcRepo);
++    if (contB && relB && relB < contB) warnings.push(`the release in ${srcRepo} is build ${relB}, older than the container's ${contB}: develop started from an old release. Pass the folder your releases are built in: devenv --src <it> --update-tool`);
++  }
+@@ 448 -0 +2
++    // (each one's file looked for after it is saved, and named: prod, 2026-12-02, said "on the Desktop" and the
++    // developer found neither there)
+@@ 450 -2 +2
+-    if (s1 && s2) log('on the Desktop: "Code Boss Dev" and "Deploy to Container"');
+-    else warnings.push('the desktop shortcuts could not be made; start the dev tool with: "' + node + '" ' + serveArgs);
++    if (s1.ok && s2.ok) log(`on the Desktop (${path.dirname(s1.file)}): "Code Boss Dev" and "Deploy to Container"`);
++    else warnings.push(`the desktop shortcuts were not made${s1.why || s2.why ? ` (${s1.why || s2.why})` : ''}; start the dev tool with: "${node}" ${serveArgs}`);
+@@ 454 -1 +2
+-  log(`done. Release ${relBuild} -> ${p.source} (develop); dev tool on http://127.0.0.1:${DEVENV_TOOL_PORT}`);
++  // (it is not running yet: nothing answers that address until it is started - prod, 2026-12-02, opened it and got no page)
++  log(`done. Release ${relBuild} -> ${p.source} (develop). The dev tool is not started by this: start it with "Code Boss Dev" (or "${node}" ${serveArgs}) - it opens on http://127.0.0.1:${DEVENV_TOOL_PORT}`);
+=== change src/launch-cmd.mjs
+base b06986aaf60fec1a905083a9
+new 31d98edb093c8aa7ba5db105
+@@ 478 -3 +6
+-// other one 'Code Boss (unsafe)'"): "Code Boss" is the container's (sandbox-cmd.mjs); this launcher's is
+-// "Code Boss (unsafe)" - code_boss with nothing between it and the machine. Its old "Code Boss" goes (only one that IS
+-// this launcher's: node running an installed code-boss.mjs and nothing else - never the container's).
++// other one 'Code Boss (unsafe)'"): "Code Boss" is the container's (sandbox-cmd.mjs).
++// RETIRED (the developer, 2026-12-02: "yes please retire"): since 2026-11-16 a bare `node code-boss.mjs` outside the
++// container sets the container up and starts it (scripts/build.mjs), so "Code Boss (unsafe)" started the container -
++// with an update, which closed the developer's open code_boss - and "Stop Code Boss" (--kill) was refused outside.
++// code_boss outside the container is the dev tool's "Code Boss Dev" (src/devenv.mjs). These shortcuts are no longer
++// made, and the ones the launcher or the setup made are taken off the Desktop (lcRetireShortcuts).
+@@ 482 -0 +1
++export const LC_RETIRED_SHORTCUTS = [LC_APP_NAME, LC_UNSAFE_SHORTCUT, 'Stop ' + LC_APP_NAME];
+@@ 510 -0 +21
++/** The launcher's own "Stop Code Boss": node running an installed code-boss.mjs with --kill. */
++export function lcIsAppStopShortcut(lnk) {
++  let b;
++  try { b = readFileSync(lnk); } catch { return false; }
++  return /^"[^"]*[\\/]code-boss\.mjs" --kill$/i.test(lcLnkArguments(b).trim());
++}
 +/**
-+ * Whether git's words say GitLab turned the token down (or there was none it could use): git falls back to asking for a
-+ * user name it may not ask for ("could not read Username ... terminal prompts disabled"), or says 401/403 outright.
++ * The retired shortcuts on `desktop` (LC_RETIRED_SHORTCUTS) taken off it - only ones that are code_boss's launcher's
++ * own (node running an installed code-boss.mjs, with nothing or --kill after it); a container's "Code Boss" or anyone
++ * else's is left alone. Returns the files removed.
 + */
-+export function sbuTokenRefused(source, message) {
-+  return /^https?:/i.test(String(source || '')) && /could not read Username|could not read Password|Authentication failed|HTTP Basic: Access denied|returned error: 40[13]|\b40[13] (Unauthorized|Forbidden)/i.test(String(message || ''));
++export function lcRetireShortcuts(desktop, log = () => {}) {
++  const gone = [];
++  for (const n of LC_RETIRED_SHORTCUTS) {
++    const f = path.join(desktop, n + '.lnk');
++    if (!existsSync(f) || !(lcIsAppShortcut(f) || lcIsAppStopShortcut(f))) continue;
++    try { unlinkSync(f); gone.push(f); } catch { /* left: it is said below */ }
++  }
++  if (gone.length) log('the shortcuts that ran code_boss outside the container are retired - removed from the Desktop: ' + gone.map((f) => '"' + path.basename(f, '.lnk') + '"').join(', '));
++  return gone;
 +}
-+
-@@ 144 -0 +1
-+ *   hooks.saveCreds({ user, token })   a user and token entered in the window that GitLab accepted, kept for the next run
-@@ 184 -0 +7
-+        // A GITLAB USER AND TOKEN ENTERED HERE THAT GITLAB TOOK ARE KEPT (the developer, 2026-11-27: yes to "Save a token
-+        // typed in the install window once GitLab accepts it?" - the saved one had been refused, and the next run would
-+        // have been refused again): .code_boss\gitlab-creds.json, where the next run reads them. Never one refused.
-+        if (st.needToken && creds.token && typeof hooks.saveCreds === 'function') {
-+          try { hooks.saveCreds({ user: creds.user, token: creds.token }); st.needToken = false; log('sandbox: GitLab accepted the user and token entered - saved on this machine for the next run'); }
-+          catch (e) { log(`sandbox: GitLab accepted the token entered, but it could not be saved - ${e.message}`); }
-+        }
-@@ 192 -1 +1
--        if (/^https?:/i.test(source) && /could not read Username|could not read Password|Authentication failed|HTTP Basic: Access denied|returned error: 40[13]|\b40[13] (Unauthorized|Forbidden)/i.test(e.message)) {
-+        if (sbuTokenRefused(source, e.message)) {
+@@ 537 -0 +1
++  // (no longer makes any: see LC_RETIRED_SHORTCUTS - it takes the retired ones off)
+@@ 538 -7 +1
+-  const appMjs = path.join(ctx.appdir, 'code-boss.mjs');
+-  const ico = path.join(ctx.appdir, 'orange-star.ico');
+-  const stopIco = path.join(ctx.appdir, 'stop-icon.ico');
+-  const old = path.join(desktop, LC_APP_NAME + '.lnk');
+-  if (existsSync(old) && lcIsAppShortcut(old)) { try { unlinkSync(old); } catch { /* left: it still starts this */ } }
+-  lcMakeShortcut(path.join(desktop, LC_UNSAFE_SHORTCUT + '.lnk'), process.execPath, `"${appMjs}"`, ctx.base, existsSync(ico) ? ico : '', LC_APP_NAME + ' outside the container: not sandboxed (the container\'s is "' + LC_APP_NAME + '")');
+-  lcMakeShortcut(path.join(desktop, 'Stop ' + LC_APP_NAME + '.lnk'), process.execPath, `"${appMjs}" --kill`, ctx.base, existsSync(stopIco) ? stopIco : (existsSync(ico) ? ico : ''), 'Force-stop all ' + LC_APP_NAME + ' processes');
++  lcRetireShortcuts(desktop, (m) => lcLog(ctx, 'install: ' + m));
+@@ 589 -1 +1
+-  lines.push('shortcut   = node.exe "' + appMjs + '"  (Desktop\\' + LC_UNSAFE_SHORTCUT + '.lnk); Stop -> ... --kill');
++  lines.push('shortcuts  = none made; ' + LC_RETIRED_SHORTCUTS.map((n) => '"' + n + '"').join(', ') + ' removed from the Desktop when they are the launcher\'s own');
+=== change src/ui.html
+base 67eea27496e3d79380415e35
+new b6aa407a961de17b5c3da878
+@@ 13014 -1 +1
+-  const SEND_TIMEOUT_HINT = 'It may be busy with something long, or stuck. If this keeps happening, stop code_boss and start it again (Stop in the container manager, or the Stop Code Boss shortcut): the conversation is kept.';
++  const SEND_TIMEOUT_HINT = 'It may be busy with something long, or stuck. If this keeps happening, stop code_boss and start it again (Stop in the container manager): the conversation is kept.';
+=== change test/test-big-results.mjs
+base a44773718f126873c0046206
+new c2998bb24c5cc7195235d8ba
+@@ 113 -0 +1
++  ok(/in ONE snippet, not a piece of it a step/.test(r7) && /Do not page through it a part at a time, step after step/.test(r7), '7: and, JSON as it is, to do that in ONE snippet - not paging through it a step at a time');
+=== change test/test-devenv.mjs
+base c26ca1616219e1c786457354
+new 4d457e0f4613974850196b9d
+@@ 246 -0 +36
++    // (prod, 2026-12-02: "it said it put shortcuts on my desktop, but they're not there" - it now says where, from the
++    // file it found after saving; and that the dev tool is not running until it is started)
++    const said = [];
++    await dv.runDevenvCommand({ argv: ['--root', ROOT, '--src', REL, '--tree', TREE], log: (m) => said.push(m) });
++    ok(said.some((m) => m.includes('on the Desktop (' + own + ')')), `it says which Desktop folder the shortcuts are in (${said.find((m) => /on the Desktop/.test(m))})`);
++    ok(said.some((m) => /The dev tool is not started by this: start it with "Code Boss Dev"/.test(m) && m.includes(':' + dv.DEVENV_TOOL_PORT)), 'and that the dev tool is not running until "Code Boss Dev" starts it');
++  }
++  // THE NEWEST RELEASE FOLDER (prod, 2026-12-02: devenv cloned code_boss-src, an extract left from build 2733, while the
++  // container ran 3003 - releases were built in another folder). Without --src it takes the newest of the folders a
++  // release is built in (build-config.json's releaseDir, code_boss-src, code_boss-project\code_boss-src).
++  {
++    const mkRel = (dir, n) => { mkdirSync(path.join(dir, 'dist'), { recursive: true }); writeFileSync(path.join(dir, 'server.mjs'), 'x ' + n + '\n'); writeFileSync(path.join(dir, '.gitignore'), 'dist/\n'); writeFileSync(path.join(dir, 'dist', 'code-boss.mjs'), bundle(String(n))); git(dir, 'init', '-b', 'main'); commit(dir, 'Release build ' + n); };
++    const HERE = path.join(T, 'setup-folder'), OLDREL = path.join(HERE, 'code_boss-src'), NEWREL = path.join(HERE, 'code_boss-project', 'code_boss-src');
++    mkRel(OLDREL, 2300); mkRel(NEWREL, 2400);
++    const ROOT2 = path.join(T, 'code_boss2', 'code'), P2 = dv.devenvPaths(ROOT2);
++    const cwd0 = process.cwd(), log0 = console.log, said = [], notes = [];
++    process.chdir(HERE);
++    console.log = (...a) => notes.push(a.join(' '));
++    try {
++      // first from the old one, as on prod; then a run with no --src moves to the newest
++      await dv.runDevenvCommand({ argv: ['--root', ROOT2, '--src', OLDREL, '--tree', TREE, '--no-shortcuts', '--no-push'], log: quiet });
++      const oldTool = dv.devenvBuildOf(P2.toolBundle);
++      await dv.runDevenvCommand({ argv: ['--root', ROOT2, '--tree', TREE, '--no-shortcuts', '--no-push'], log: (m) => said.push(m) });
++      const relUrl = git(P2.source, 'remote', 'get-url', 'release').stdout.trim();
++      console.log = log0;
++      ok(oldTool === '2300' && relUrl.toLowerCase() === NEWREL.toLowerCase() && said.some((m) => /newest of/.test(m) && m.includes(NEWREL)), `with no --src, the newest release folder is taken (${relUrl}) and said`);
++      ok(said.some((m) => m.includes('the release it merges from is now ' + NEWREL)), 'a clone made from the old one now merges from the new one, and says so');
++      ok(notes.some((m) => /the dev tool is build 2300, older than this release's 2400 - devenv --update-tool/.test(m)), `and it says the dev tool is older than the release (${notes.find((m) => /dev tool is build/.test(m)) || 'nothing said'})`);
++      // a release older than the container's: said, with what to do
++      writeFileSync(path.join(TREE, 'tools', 'app', 'code-boss.mjs'), bundle('2500'));
++      notes.length = 0; console.log = (...a) => notes.push(a.join(' '));
++      await dv.runDevenvCommand({ argv: ['--root', ROOT2, '--tree', TREE, '--no-shortcuts', '--no-push'], log: quiet });
++      console.log = log0;
++      ok(notes.some((m) => /is build 2400, older than the container's 2500: develop started from an old release/.test(m)), 'a release older than the container\'s is said, with --src to fix it');
++      writeFileSync(path.join(TREE, 'tools', 'app', 'code-boss.mjs'), bundle('2310'));
++    } finally { console.log = log0; process.chdir(cwd0); }
 === change test/test-sandbox-cmd-e2e.mjs
-base 344e6a36d66cc2101e1998d9
-new 388cc72231173a92b335d2d0
-@@ 156 -0 +4
-+  // (production, 2026-11-27: "the terminal window displays for a second, writes some status text, then disappears" - each
-+  // run's words are kept in .code_boss\sandbox-log.txt)
-+  { const lg = readFileSync(path.join(HOME, '.code_boss', 'sandbox-log.txt'), 'utf8'); const lastRun = lg.slice(lg.lastIndexOf('=== 2'));
-+    ok(/sandbox --channel devtest --yes --no-browser --no-tray/.test(lastRun) && /could not get the image at 'sandbox-devtest'/.test(lastRun) && /=== exit 2\n?$/.test(lastRun.trimEnd() + '\n'), `the run that failed is in sandbox-log.txt, with what it said and its exit (${lastRun.split('\n').length} lines)`); }
-=== change test/test-sandbox-token-refused.mjs
-base 623c53a6f8b33b3bbc45adfe
-new b8e6aea4b5080b98d4217123
-@@ 29 -1 +2
--const done = runSetupWindow({ tree: path.join(dir, 'tree'), source, creds: { user: 'someone', token: 'glpat-SAVED-BAD' }, tag: 'sandbox-beta', gitDir: path.join(dir, 'git'), cbDir: path.join(dir, 'cb'), profile: dir, ask: true, needToken: false, openWindow: false, headless: false, idleMs: 60000, onUrl: (u) => { url = u; } });
-+const savedCreds = [];   // (hooks.saveCreds: a token is kept only once GitLab took it)
-+const done = runSetupWindow({ tree: path.join(dir, 'tree'), source, creds: { user: 'someone', token: 'glpat-SAVED-BAD' }, tag: 'sandbox-beta', gitDir: path.join(dir, 'git'), cbDir: path.join(dir, 'cb'), profile: dir, ask: true, needToken: false, openWindow: false, headless: false, idleMs: 60000, onUrl: (u) => { url = u; }, hooks: { saveCreds: (c) => savedCreds.push(c) } });
-@@ 56 -0 +1
-+  ok(savedCreds.length === 0, 'a token GitLab refused is never saved');
-@@ 76 -0 +106
-+
-+console.log('\n[5] an INSTALLED container run again, its saved token refused: the install window asks for one');
-+{
-+  // (production, 2026-11-27: "sandbox: could not get the image at 'sandbox-production': the repository could not be
-+  // reached: ... fatal: could not read Username for 'https://git-...': terminal prompts disabled" - and it ended there)
-+  const { runSandbox } = await import('../src/agent/sandbox-cmd.mjs');
-+  const { mkdirSync, writeFileSync } = await import('node:fs');
-+  // (a GitLab of its own, in another process: the image check asks git and WAITS for it - spawnSync - so a stand-in in
-+  // this process could never answer it)
-+  const { spawn } = await import('node:child_process');
-+  const glp = spawn(process.execPath, ['-e', "const s=require('http').createServer((q,r)=>{r.writeHead(401,{'WWW-Authenticate':'Basic realm=\"GitLab\"','Content-Type':'text/plain'});r.end('HTTP Basic: Access denied')});s.listen(0,'127.0.0.1',()=>console.log('PORT '+s.address().port))"], { stdio: ['ignore', 'pipe', 'inherit'] });
-+  const port5 = await new Promise((r) => glp.stdout.on('data', (d) => { const m = /PORT (\d+)/.exec(String(d)); if (m) r(Number(m[1])); }));
-+  const source = `http://127.0.0.1:${port5}/incubator/sandbox/tools.git`;
-+  const home = path.join(dir, 'home5'), tree = path.join(dir, 'agent5'), noChrome = path.join(dir, 'no-chrome');
-+  mkdirSync(path.join(home, '.code_boss'), { recursive: true });
-+  writeFileSync(path.join(home, '.code_boss', 'gitlab-creds.json'), JSON.stringify({ user: 'someone', token: 'glpat-SAVED-EXPIRED' }));
-+  mkdirSync(path.join(tree, 'tools', 'launcher', 'classes', 'cb', 'sandbox'), { recursive: true });
-+  writeFileSync(path.join(tree, 'image.json'), '{"build":"1"}');
-+  writeFileSync(path.join(tree, 'tools', 'launcher', 'classes', 'cb', 'sandbox', 'Manager.class'), 'x');
-+  const lines = []; let url5 = '';
-+  const env5 = { ...process.env, CB_HOME: home, LOCALAPPDATA: noChrome, ProgramFiles: noChrome, 'ProgramFiles(x86)': noChrome, CB_SANDBOX_IDLE_MS: '4000' };
-+  const run5 = runSandbox(['--tree', tree, '--source', source, '--no-tray'], { log: (s) => { lines.push(s); const m = /open this address to (?:install|update) the sandbox - (\S+)/.exec(s); if (m) url5 = m[1]; }, env: env5, home });
-+  for (let i = 0; i < 200 && !url5; i++) await sleep(50);
-+  ok(!!url5 && lines.some((l) => /GitLab did not accept the GitLab access token saved on this machine .* the install window asks for one/.test(l)) && !lines.some((l) => /could not get the image/.test(l)), `it does not end at "could not get the image": it says the saved token was refused and opens the install window (${lines.slice(-2).join(' | ').slice(0, 160)})`);
-+  if (url5) {
-+    const b5 = url5.split('/?')[0], t5 = new URL(url5).searchParams.get('t');
-+    const s5 = await (await fetch(b5 + '/api/state', { headers: { 'x-cb-token': t5 } })).json();
-+    ok(s5.phase === 'ask' && s5.needToken === true, `its first screen asks for a GitLab user and token (${s5.phase}, needToken ${s5.needToken})`);
-+  }
-+  const r5 = await Promise.race([run5, sleep(15000).then(() => null)]);
-+  ok(r5 && r5.code !== 0, 'nobody answered the window: it ends there, as an install left open does');
-+  // with --yes (nobody to ask): said, with what to do
-+  const lines6 = [];
-+  const r6 = await runSandbox(['--tree', tree, '--source', source, '--no-tray', '--yes', '--no-browser'], { log: (s) => lines6.push(s), env: env5, home });
-+  ok(r6.code === 2 && lines6.some((l) => /pass --gl-user and --gl-token, or run it without --yes/.test(l)), `with --yes it ends, saying the token was refused and what to do (${lines6.slice(-1)[0].trim().slice(0, 100)})`);
-+  glp.kill();
-+}
-+
-+console.log('\n[6] a user and token entered in the window that GitLab takes: saved for the next run');
-+{
-+  // (the developer, 2026-11-27: yes to "Save a token typed in the install window once GitLab accepts it?") - a GitLab that
-+  // serves a real repository (git http-backend) to one token only, in a process of its own
-+  const { mkdirSync, writeFileSync } = await import('node:fs');
-+  const { spawn, execFileSync } = await import('node:child_process');
-+  const root6 = path.join(dir, 'gl6'), work6 = path.join(dir, 'work6');
-+  mkdirSync(path.join(work6, 'agent'), { recursive: true });
-+  writeFileSync(path.join(work6, 'agent', 'image.json'), '{"build":"9"}');
-+  const g = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' });
-+  g(dir, 'init', '-q', '--bare', path.join(root6, 'tools.git'));
-+  g(work6, 'init', '-q'); g(work6, 'config', 'user.email', 't@t'); g(work6, 'config', 'user.name', 't'); g(work6, 'add', '-A'); g(work6, 'commit', '-qm', 'image');
-+  g(work6, 'tag', 'sandbox-beta'); g(work6, 'push', '-q', path.join(root6, 'tools.git'), 'refs/tags/sandbox-beta');
-+  const auth = 'Basic ' + Buffer.from('dev:glpat-GOOD').toString('base64');
-+  const srv = path.join(dir, 'gl6-server.mjs');
-+  writeFileSync(srv, [
-+    "import http from 'node:http'; import { spawn } from 'node:child_process';",
-+    'const [root, auth] = process.argv.slice(2);',
-+    'http.createServer((req, res) => {',
-+    "  if (req.headers.authorization !== auth) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm=\"GitLab\"' }); return res.end('HTTP Basic: Access denied'); }",
-+    "  const u = new URL(req.url, 'http://x');",
-+    "  const env = { ...process.env, GIT_PROJECT_ROOT: root, GIT_HTTP_EXPORT_ALL: '1', PATH_INFO: u.pathname, QUERY_STRING: u.search.slice(1), REQUEST_METHOD: req.method, CONTENT_TYPE: req.headers['content-type'] || '', REMOTE_USER: 'dev', REMOTE_ADDR: '127.0.0.1', GIT_PROTOCOL: req.headers['git-protocol'] || '', HTTP_CONTENT_ENCODING: req.headers['content-encoding'] || '' };",
-+    "  const p = spawn('git', ['http-backend'], { env }); req.pipe(p.stdin);",
-+    '  let buf = Buffer.alloc(0), head = false;',
-+    "  p.stdout.on('data', (d) => { if (head) return res.write(d); buf = Buffer.concat([buf, d]); const i = buf.indexOf('\\r\\n\\r\\n'); if (i < 0) return; head = true; let status = 200; const h = {}; for (const l of buf.slice(0, i).toString().split('\\r\\n')) { const k = l.slice(0, l.indexOf(':')), v = l.slice(l.indexOf(':') + 1).trim(); if (/^status$/i.test(k)) status = parseInt(v, 10); else if (k) h[k] = v; } res.writeHead(status, h); res.write(buf.slice(i + 4)); });",
-+    "  p.stdout.on('end', () => res.end());",
-+    "}).listen(0, '127.0.0.1', function () { console.log('PORT ' + this.address().port); });",
-+  ].join('\n'));
-+  const glp = spawn(process.execPath, [srv, root6, auth], { stdio: ['ignore', 'pipe', 'inherit'] });
-+  const port6 = await new Promise((r) => glp.stdout.on('data', (d) => { const m = /PORT (\d+)/.exec(String(d)); if (m) r(Number(m[1])); }));
-+  const source6 = `http://127.0.0.1:${port6}/tools.git`;
-+  const kept = []; let url6 = '';
-+  const d6 = runSetupWindow({ tree: path.join(dir, 'tree6'), source: source6, creds: { user: 'someone', token: 'glpat-SAVED-EXPIRED' }, tag: 'sandbox-beta', gitDir: path.join(dir, 'git6'), cbDir: path.join(dir, 'cb6'), profile: dir, ask: true, needToken: true, openWindow: false, headless: false, idleMs: 60000, onUrl: (u) => { url6 = u; }, hooks: { saveCreds: (c) => kept.push(c) } });
-+  for (let i = 0; i < 50 && !url6; i++) await sleep(50);
-+  const b6 = url6.split('/?')[0], t6 = new URL(url6).searchParams.get('t');
-+  const api6 = async (p, body) => (await fetch(b6 + p, { method: body ? 'POST' : 'GET', headers: { 'x-cb-token': t6, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })).json();
-+  await api6('/api/begin', { tree: path.join(dir, 'tree6'), glUser: 'dev', glToken: 'glpat-GOOD' });
-+  const s6 = await until(async () => { const s = await api6('/api/state'); const dl = (s.steps || []).find((x) => x.id === 'download'); return dl && (dl.state === 'done' || dl.state === 'fail') ? { s, dl } : null; }, 60000);
-+  ok(s6 && s6.dl.state === 'done', `the token entered was taken: the image downloaded (${s6 && s6.dl.state} ${s6 && s6.dl.detail})`);
-+  ok(kept.length === 1 && kept[0].user === 'dev' && kept[0].token === 'glpat-GOOD', `and it is saved for the next run - the one entered, not the refused one (${JSON.stringify(kept.map((c) => c.user))})`);
-+  try { await fetch(b6 + '/api/quit', { method: 'POST', headers: { 'x-cb-token': t6 } }); } catch {}
-+  await Promise.race([d6, sleep(2000)]);
-+  // THROUGH THE COMMAND, as he will run it: installed, its saved token refused, the window asks, the one typed is taken -
-+  // and .code_boss\gitlab-creds.json holds it after (what else was in the file stays)
-+  const { runSandbox } = await import('../src/agent/sandbox-cmd.mjs');
-+  const { readFileSync } = await import('node:fs');
-+  const home7 = path.join(dir, 'home7'), tree7 = path.join(dir, 'agent7'), noChrome = path.join(dir, 'no-chrome');
-+  mkdirSync(path.join(home7, '.code_boss'), { recursive: true });
-+  const credsFile = path.join(home7, '.code_boss', 'gitlab-creds.json');
-+  writeFileSync(credsFile, JSON.stringify({ user: 'dev', token: 'glpat-EXPIRED', note: 'kept' }));
-+  mkdirSync(path.join(tree7, 'tools', 'launcher', 'classes', 'cb', 'sandbox'), { recursive: true });
-+  writeFileSync(path.join(tree7, 'image.json'), '{"build":"1"}');
-+  writeFileSync(path.join(tree7, 'tools', 'launcher', 'classes', 'cb', 'sandbox', 'Manager.class'), 'x');
-+  let url7 = '';
-+  const run7 = runSandbox(['--tree', tree7, '--source', source6, '--channel', 'beta', '--no-tray'], { log: (s) => { const m = /open this address to (?:install|update) the sandbox - (\S+)/.exec(s); if (m) url7 = m[1]; }, env: { ...process.env, CB_HOME: home7, LOCALAPPDATA: noChrome, ProgramFiles: noChrome, 'ProgramFiles(x86)': noChrome, CB_SANDBOX_IDLE_MS: '5000' }, home: home7 });
-+  for (let i = 0; i < 300 && !url7; i++) await sleep(50);
-+  if (url7) {
-+    const b7 = url7.split('/?')[0], t7 = new URL(url7).searchParams.get('t');
-+    const api7 = async (p, body) => (await fetch(b7 + p, { method: body ? 'POST' : 'GET', headers: { 'x-cb-token': t7, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })).json();
-+    await api7('/api/begin', { tree: tree7, glUser: 'dev', glToken: 'glpat-GOOD' });
-+    await until(async () => { const s = await api7('/api/state'); const dl = (s.steps || []).find((x) => x.id === 'download'); return dl && (dl.state === 'done' || dl.state === 'fail'); }, 60000);
-+    try { await fetch(b7 + '/api/quit', { method: 'POST', headers: { 'x-cb-token': t7 } }); } catch {}
-+  }
-+  await Promise.race([run7, sleep(15000)]);
-+  let after = {}; try { after = JSON.parse(readFileSync(credsFile, 'utf8')); } catch { /* checked below */ }
-+  ok(!!url7 && after.user === 'dev' && after.token === 'glpat-GOOD' && after.note === 'kept', `the command, start to end: the window asked, the token typed was taken and saved in .code_boss\\gitlab-creds.json (user ${after.user}, the rest of the file kept: ${after.note})`);
-+  glp.kill();
-+}
+base 388cc72231173a92b335d2d0
+new 76412de67c065af08de260a4
+@@ 23 -1 +1
+-import { lcMakeShortcut, lcIsAppShortcut } from '../src/launch-cmd.mjs';
++import { lcMakeShortcut, lcIsAppShortcut, lcIsAppStopShortcut, lcRetireShortcuts } from '../src/launch-cmd.mjs';
+@@ 327 -4 +5
+-    // (the developer, 2026-11-14: "let's make the container the default shortcut and call the other one 'Code Boss (unsafe)'")
+-    const old = readLnk(path.join(D2, 'Code Boss (unsafe).lnk')), mine = readLnk(path.join(D2, 'Code Boss.lnk'));
+-    ok(mA.made.length === 3 && old && old.args === `"${OLD}"` && mine && mine.args === `"${SELF[1]}" --tree "${A}" --no-pull --open-window` && sbcShortcutTree(path.join(D2, 'Code Boss.lnk')) === A && !existsSync(path.join(D2, 'Code Boss (container).lnk')),
+-      'the container\'s shortcut is "Code Boss"; the app\'s own old "Code Boss" (outside the container) is "Code Boss (unsafe)" now, as it was');
++    // (the developer, 2026-11-14: "let's make the container the default shortcut"; 2026-12-02: the app's own outside
++    // shortcuts - "Code Boss (unsafe)", "Stop Code Boss", its "Code Boss" from before - are retired)
++    const mine = readLnk(path.join(D2, 'Code Boss.lnk'));
++    ok(mA.made.length === 3 && !existsSync(path.join(D2, 'Code Boss (unsafe).lnk')) && mine && mine.args === `"${SELF[1]}" --tree "${A}" --no-pull --open-window` && sbcShortcutTree(path.join(D2, 'Code Boss.lnk')) === A && !existsSync(path.join(D2, 'Code Boss (container).lnk')),
++      'the container\'s shortcut is "Code Boss"; the app\'s own old "Code Boss" (outside the container) is gone, not renamed');
+@@ 332 -1 +1
+-    ok(readdirSync(D2).filter((f) => f.endsWith('.lnk')).length === 4, 'made again (an update), they are replaced, not doubled');
++    ok(readdirSync(D2).filter((f) => f.endsWith('.lnk')).length === 3, 'made again (an update), they are replaced, not doubled');
+@@ 336 -1 +2
+-      lcMakeShortcut(path.join(D3, 'Code Boss.lnk'), process.execPath, `"${OLD}"`, CBD, '', 'Code Boss');
++      lcMakeShortcut(path.join(D3, 'Code Boss (unsafe).lnk'), process.execPath, `"${OLD}"`, CBD, '', 'Code Boss (unsafe)');
++      lcMakeShortcut(path.join(D3, 'Stop Code Boss.lnk'), process.execPath, `"${OLD}" --kill`, CBD, '', 'Stop Code Boss');
+@@ 340 -2 +8
+-      ok(names.join() === ['Code Boss (unsafe).lnk', 'Code Boss.lnk', 'Kill Container.lnk', 'Start Container.lnk'].join() && sbcShortcutTree(path.join(D3, 'Code Boss.lnk')) === A && readLnk(path.join(D3, 'Code Boss (unsafe).lnk')).args === `"${OLD}"`,
+-        `an older install's "Code Boss (container)" and the app's "Code Boss": the container's becomes "Code Boss", the app's "Code Boss (unsafe)" (${names.join(', ')})`);
++      ok(names.join() === ['Code Boss.lnk', 'Kill Container.lnk', 'Start Container.lnk'].join() && sbcShortcutTree(path.join(D3, 'Code Boss.lnk')) === A,
++        `an older install's "Code Boss (container)" beside the app's retired "Code Boss (unsafe)" and "Stop Code Boss": the container's becomes "Code Boss", the retired two are gone (${names.join(', ')})`);
++      lcMakeShortcut(path.join(D3, 'Code Boss (unsafe).lnk'), process.execPath, `"${OLD}"`, CBD, '', 'x');
++      lcMakeShortcut(path.join(D3, 'Stop Code Boss.lnk'), process.execPath, `"${OLD}" --kill`, CBD, '', 'x');
++      ok(lcIsAppStopShortcut(path.join(D3, 'Stop Code Boss.lnk')) && !lcIsAppStopShortcut(path.join(D3, 'Code Boss (unsafe).lnk')) && !lcIsAppStopShortcut(path.join(D3, 'Kill Container.lnk')), 'the launcher knows its own Stop shortcut (code-boss.mjs --kill) from the others');
++      const left = lcRetireShortcuts(D3);
++      ok(left.length === 2 && !existsSync(path.join(D3, 'Code Boss (unsafe).lnk')) && !existsSync(path.join(D3, 'Stop Code Boss.lnk')) && existsSync(path.join(D3, 'Code Boss.lnk')), 'lcRetireShortcuts takes the two retired ones off and leaves the container\'s "Code Boss"');
++      lcMakeShortcut(path.join(D3, 'Code Boss (unsafe).lnk'), process.execPath, `"${OLD}"`, CBD, '', 'x');
+@@ 355 -1 +1
+-    ok(goneB.length === 3 && existsSync(path.join(D2, 'Code Boss (unsafe).lnk')) && readdirSync(D2).length === 1 && !existsSync(path.join(CBD, 'sandbox-icons')), 'uninstalling the folder they are for removes its three, and the icons; the app\'s own "Code Boss (unsafe)" stays');
++    ok(goneB.length === 3 && readdirSync(D2).length === 0 && !existsSync(path.join(CBD, 'sandbox-icons')), 'uninstalling the folder they are for removes its three, and the icons');
 === end
