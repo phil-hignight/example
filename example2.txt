@@ -1,314 +1,276 @@
 code_boss chunk 1
-number 50
-made 2026-12-02T21:44:37.316Z
-message 3 changes
-message
-message - A big JSON result is also read in one snippet, and the prompt says a result past 48 KB goes to a file
-message - The "Code Boss (unsafe)" and "Stop Code Boss" shortcuts are retired and taken off the Desktop
-message - devenv starts from the newest release folder, names where its shortcuts went, and says the dev tool is not running yet
-before 05df5923b2f2cd3c951199a0
-after a5488c00ab4f82e7d84ea803
+number 52
+made 2026-12-03T18:57:46.588Z
+message The container lives on O: instead of Z:; an install on Z: moves to O: with its next update
+before 9b0eff06ef3b94c3f262b723
+after 02bc5261ddc6980c50cec03a
 files 11
 left 0
-check d25f25833b0e6729
+check 3194b8d98b46244a
 
-=== change scripts/build-number.txt
-base 724cde44c6f516a5b3b1a253
-new 91ba716fa9e7ea2fcbad360c
-@@ 1 -1 +1
--3001
-+3004
-=== change src/agent/big-file-how.mjs
-base dfcb613ce770407ffcc61fe4
-new c990968489faa88a39672ebe
-@@ 11 -0 +4
-+// JSON too (the Inspector, 2026-12-01): a snippet's big JSON result was given only "readJson() it and pick out what you
-+// need", without the ONE-snippet rule, and the agent read it back a piece a step - four turns of readJson().slice().
-+const NO_PAGING = ' Do not page through it a part at a time, step after step - only when you really need every line of it.';
+=== change SANDBOX-SPEC.md
+base 31ffbbe85314498c5163ac8e
+new 4558b1a43b4d4b67fa2c4b2d
+@@ 362 -0 +13
++**O:, not Z: (2026-12-03).** A script on the production box maps Z:, and the container would not start. Images
++made since then name `O:` (`SBI_DRIVE`); older ones name `Z:` (an image.json with no `drive` is a Z: image). The
++drive letter itself is still needed - a container can pass through the folders above its own but not list them,
++and a query against `D:\` is refused, so the folder has to be a drive's root (the AppContainer spikes, 2026-09).
++- **An install on Z: moves with its next update**: the new image names O:. Until an image made on O: is published,
++  a box whose Z: is held cannot start its container (nothing it could pull would name another letter).
++- **The move** (`sbuMoveDrive`, whenever a checkout changes the letter the folder's image names): the domain's
++  marker goes, so the install's domain step makes it again; paths on the old letter in `home\.code_boss\*.json`,
++  `home\env`, `home\.npmrc`, `home\.m2\settings.xml` and `wls\domains\basic.start.txt` are rewritten. Projects
++  are not touched.
++- A published image that still names Z: cannot move anyone: the install window says a new image has to be made.
++  The creator puts a `weblogic-start.txt` written on Z: on the image's letter.
 +
-@@ 14 -1 +1
--  if (json) return `It is JSON: in a snippet, const data = await readJson(${q}) gives your code the parsed data - pick out what you need and return only that.`;
-+  if (json) return `It is JSON. Get what you need from it in ONE snippet, not a piece of it a step: const data = await readJson(${q}) gives your code the parsed data - look through it in code (filter, find, the keys you need) and return only what matters.` + NO_PAGING;
-@@ 20 -1 +1
--    + ' Do not page through it a part at a time, step after step.';
-+    + NO_PAGING;
-=== change src/agent/sandbox-cmd.mjs
-base b08aafaef5b9042cc1a6cb03
-new c67d5cbb465be37117ecbb23
-@@ 44 -1 +1
--import { lcMakeShortcut, lcLnkArguments, lcIsAppShortcut, LC_UNSAFE_SHORTCUT, lcWindowsDesktop } from '../launch-cmd.mjs';
-+import { lcMakeShortcut, lcLnkArguments, lcRetireShortcuts, lcWindowsDesktop } from '../launch-cmd.mjs';
-@@ 255 -2 +2
-- * the app's own launcher (code_boss outside the container) names its shortcut "Code Boss (unsafe)", and one it made
-- * under the old name is renamed so when the container's is made. Only a "Code Boss" that is neither (someone else's)
-+ * the app's own launcher's shortcuts ("Code Boss (unsafe)", "Stop Code Boss", and its "Code Boss" from before) are
-+ * retired (2026-12-02) and taken off when the container's are made. Only a "Code Boss" that is neither (someone else's)
-@@ 341 -8 +3
--  // the app's own launcher's "Code Boss" from before it was "Code Boss (unsafe)": renamed, so the name is the container's
--  {
--    const f = path.join(desktop, 'Code Boss.lnk'), to = path.join(desktop, LC_UNSAFE_SHORTCUT + '.lnk');
--    if (existsSync(f) && lcIsAppShortcut(f)) {
--      try { if (existsSync(to)) rmSync(f, { force: true }); else renameSync(f, to); log(`sandbox: the "Code Boss" that runs code_boss outside the container is "${LC_UNSAFE_SHORTCUT}" now`); }
--      catch (e) { log(`sandbox: NOTE the old "Code Boss" (outside the container) could not be renamed: ${e.message}`); }
--    }
--  }
-+  // the app's own launcher's shortcuts - "Code Boss" from before it was "Code Boss (unsafe)", "Code Boss (unsafe)" and
-+  // "Stop Code Boss" - are retired (the developer, 2026-12-02; LC_RETIRED_SHORTCUTS): taken off, so "Code Boss" is the container's
-+  lcRetireShortcuts(desktop, (m) => log('sandbox: ' + m));
-@@ 363 -1 +1
--/** --uninstall: this folder's shortcuts go (another folder's, and the app's own "Code Boss (unsafe)", stay); and the icons, once no shortcut is left to show them. */
-+/** --uninstall: this folder's shortcuts go (another folder's stay); and the icons, once no shortcut is left to show them. */
-=== change src/agent/worker-prompt.mjs
-base a4e5ddb13324a27e39053550
-new fb25d0cd61900391cc7f52b5
-@@ 135 -1 +1
--    '  WHAT COMES BACK — the snippet\'s result (or its error), then a record of what it did, in order: every call and how it ended - what it returned only when that is short (otherwise its size: "771 lines", "exit 0 · 16 lines of output"), why it failed always in full - your console.log lines, each parallel() branch in its own section. So RETURN what you need from the snippet: the record does not carry the values. Every call\'s whole result is in the snippet\'s log, .code_boss/logs/….log, named at the end - read() or search() it if what you returned was not enough; do not re-run the snippet to find out what happened. A PLUGIN\'S BIG OUTPUT MAY COME BETWEEN "⟦once <key>⟧" AND "⟦/once⟧" (a page snapshot, say): return it AS IT IS - whole, alone or as a field - and keep the marks; you are given it whole the first time, and while that one is still in your conversation a later one under the same key comes as "unchanged" or as only the lines that changed. A slice of it loses that and comes whole.',
-+    '  WHAT COMES BACK — the snippet\'s result (or its error), then a record of what it did, in order: every call and how it ended - what it returned only when that is short (otherwise its size: "771 lines", "exit 0 · 16 lines of output"), why it failed always in full - your console.log lines, each parallel() branch in its own section. So RETURN what you need from the snippet: the record does not carry the values. RETURN ONLY WHAT YOU NEED, FILTERED IN THE SNIPPET: a result past 48 KB is not handed back at all - it goes to a file and you get its name - so do not return whole files from read() or whole call results unfiltered; search them or pick out the lines in code first. When a result does go to a file, get what you need from it in ONE more snippet (search it, or readJson()/read() it and filter in code), not a part of it a step. Every call\'s whole result is in the snippet\'s log, .code_boss/logs/….log, named at the end - read() or search() it if what you returned was not enough; do not re-run the snippet to find out what happened. A PLUGIN\'S BIG OUTPUT MAY COME BETWEEN "⟦once <key>⟧" AND "⟦/once⟧" (a page snapshot, say): return it AS IT IS - whole, alone or as a field - and keep the marks; you are given it whole the first time, and while that one is still in your conversation a later one under the same key comes as "unchanged" or as only the lines that changed. A slice of it loses that and comes whole.',
-=== change src/deploy-cmd.mjs
-base c0df540b740e9f900e55d734
-new 96486195774ad698c83ff317
-@@ 307 -4 +2
--// already put code-boss.mjs in app/). This drops the shortcut icons into app/ and (re)points "Code Boss" +
--// "Stop Code Boss" at node.exe running the installed bundle's launch subcommand — because launch's own shortcut
--// creation only writes them once and never updates where they point, so an old shortcut would keep running an old
--// path. Best-effort: never fails the setup run. (Replaced launch.vbs — security policy blocks .vbs/.hta.)
-+// already put code-boss.mjs in app/). This drops the icons into app/ and takes the retired "Code Boss (unsafe)" and
-+// "Stop Code Boss" shortcuts off the Desktop (2026-12-02, below). Best-effort: never fails the setup run.
-@@ 323 -6 +7
--    // (Re)point the "Code Boss (unsafe)" + "Stop Code Boss" desktop shortcuts at node.exe running `app\code-boss.mjs launch`,
--    // ("Code Boss" is the container's - the developer, 2026-11-14; this one's old "Code Boss", node running this same
--    // code-boss.mjs and nothing else, goes)
--    // via PowerShell COM (handles a redirected/OneDrive Desktop). q() single-quotes a path AND DOUBLES any embedded
--    // single quote (a home path may contain an apostrophe, e.g. C:\Users\O'Brien). WindowStyle=7 opens the brief
--    // bootstrap console minimized. A .lnk is not a script, so it runs even where .vbs is blocked.
-+    // RETIRED (the developer, 2026-12-02: "yes please retire"): "Code Boss (unsafe)" and "Stop Code Boss" are no longer
-+    // made. A bare `node code-boss.mjs` outside the container starts the container (since 2026-11-16), and --kill is
-+    // refused there, so neither did what its name said; code_boss outside the container is the dev tool's "Code Boss
-+    // Dev" (devenv). The ones an earlier setup made - and its "Code Boss" from before - are taken off the Desktop:
-+    // only a shortcut whose arguments are exactly this app's ("<app>\code-boss.mjs", with --kill or nothing), so the
-+    // container's "Code Boss" and anyone else's stay. Via PowerShell COM (handles a redirected/OneDrive Desktop);
-+    // q() single-quotes a path AND DOUBLES any embedded single quote (C:\Users\O'Brien).
-@@ 332 -4 +1
--      const ico = path.join(appDir, 'orange-star.ico');
--      const stopIco = path.join(appDir, 'stop-icon.ico');
--      const node = process.execPath;
--      // A RUN WITH ITS OWN CB_HOME (a test) KEEPS ITS SHORTCUTS THERE (2026-10-30: a release test run with a temporary
-+      // A RUN WITH ITS OWN CB_HOME (a test) KEEPS TO ITS OWN DESKTOP (2026-10-30: a release test run with a temporary
-@@ 338 -1 +0
--      if (ownDesktop) await mkdir(ownDesktop, { recursive: true });
-@@ 340 -8 +2
--        `$o=(Join-Path $d 'Code Boss.lnk'); if (Test-Path -LiteralPath $o) { $x=$ws.CreateShortcut($o); if ($x.Arguments -eq ${q('"' + appMjs + '"')}) { Remove-Item -LiteralPath $o -Force } }; ` +
--        `$s=$ws.CreateShortcut((Join-Path $d 'Code Boss (unsafe).lnk')); $s.Description='Code Boss outside the container: not sandboxed'; ` +
--        `$s.TargetPath=${q(node)}; $s.Arguments=${q('"' + appMjs + '"')}; $s.WorkingDirectory=${q(homeCb)}; $s.WindowStyle=7; ` +
--        `if (Test-Path ${q(ico)}) { $s.IconLocation=${q(ico)} }; $s.Save(); ` +
--        `$k=$ws.CreateShortcut((Join-Path $d 'Stop Code Boss.lnk')); ` +
--        `$k.TargetPath=${q(node)}; $k.Arguments=${q('"' + appMjs + '" --kill')}; $k.WorkingDirectory=${q(homeCb)}; $k.WindowStyle=7; ` +
--        `$k.Description='Force-stop all Code Boss processes'; ` +
--        `if (Test-Path ${q(stopIco)}) { $k.IconLocation=${q(stopIco)} } elseif (Test-Path ${q(ico)}) { $k.IconLocation=${q(ico)} }; $k.Save()`;
-+        `foreach ($n in @('Code Boss','Code Boss (unsafe)','Stop Code Boss')) { $o=(Join-Path $d ($n + '.lnk')); ` +
-+        `if (Test-Path -LiteralPath $o) { $x=$ws.CreateShortcut($o); if ($x.Arguments -eq ${q('"' + appMjs + '"')} -or $x.Arguments -eq ${q('"' + appMjs + '" --kill')}) { Remove-Item -LiteralPath $o -Force } } }`;
-@@ 815 -2 +2
--    if (localLauncher.ok) console.log(`setup: refreshed this machine's desktop shortcuts${localLauncher.shortcut ? ' → they now run `node "' + localLauncher.appMjs + '"`' : ' (not updated — run `node app\\code-boss.mjs`)'}.`);
--    else console.log(`setup: ⚠ could not refresh the local shortcuts (${localLauncher.reason}); your existing app still runs the new build.`);
-+    if (localLauncher.ok && localLauncher.shortcut) console.log(`setup: the retired "Code Boss (unsafe)" and "Stop Code Boss" shortcuts are off this machine's Desktop (code_boss outside the container is "Code Boss Dev": node code-boss-setup.mjs devenv).`);
-+    else if (!localLauncher.ok) console.log(`setup: ⚠ could not refresh the local app's icons (${localLauncher.reason}); your existing app still runs the new build.`);
-@@ 821 -1 +0
--    console.log(`\`launch\` self-installs the bundle into ~/.code_boss/app, starts the server, opens Chrome, and drops desktop shortcuts (best-effort) so later launches are one click.`);
-=== change src/devenv.mjs
-base c3b81d00d8953064a2c4a0ee
-new 13d1ab4c5498d0f6263300e3
-@@ 329 -2 +3
--  const ps = (own ? `$d=${q(own)}; ` : `$d=[Environment]::GetFolderPath('Desktop'); `) + `$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut((Join-Path $d ${q(name + '.lnk')})); `
--    + `$s.TargetPath=${q(target)}; $s.Arguments=${q(args)}; $s.WorkingDirectory=${q(cwd)}; $s.Description=${q(desc)}; $s.Save()`;
-+  const ps = `$ErrorActionPreference='Stop'; ` + (own ? `$d=${q(own)}; ` : `$d=[Environment]::GetFolderPath('Desktop'); `) + `$f=(Join-Path $d ${q(name + '.lnk')}); $w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut($f); `
-+    + `$s.TargetPath=${q(target)}; $s.Arguments=${q(args)}; $s.WorkingDirectory=${q(cwd)}; $s.Description=${q(desc)}; $s.Save(); `
-+    + `if (-not (Test-Path -LiteralPath $f)) { Write-Output ('NOT THERE ' + $f); exit 3 }; Write-Output ('MADE ' + $f)`;
-@@ 332 -1 +5
--  return r.status === 0;
-+  const out = String(r.stdout || '');
-+  const made = /^MADE (.+)$/m.exec(out);
-+  if (r.status === 0 && made) return { ok: true, file: made[1].trim() };
-+  const gone = /^NOT THERE (.+)$/m.exec(out);
-+  return { ok: false, why: gone ? `saved, but ${gone[1].trim()} is not there afterwards` : devenvTail(r.stderr || out || r.error?.message || 'powershell failed', 200) };
-@@ 348 -1 +0
--  const srcRepo = path.resolve(val('--src') || 'code_boss-src');
-@@ 350 -0 +11
-+  // THE RELEASE TO START FROM (prod, 2026-12-02: devenv took D:\code\code_boss\code_boss-src, an extract left from
-+  // build 2733, while the container ran 3003 - the release window builds in the folder build-config.json names, or one
-+  // inside the project folder). --src as given; else, of the folders a release is built in, the one with the newest build.
-+  const relCfg = devenvReadJson(path.join(profile, '.code_boss', 'build-config.json')) || {};
-+  const srcCandidates = val('--src') ? [path.resolve(val('--src'))]
-+    : [relCfg.releaseDir, 'code_boss-src', path.join('code_boss-project', 'code_boss-src')].filter(Boolean).map((d) => path.resolve(String(d)))
-+      .filter((d, i, all) => all.findIndex((x) => devenvSamePath(x, d)) === i);
-+  const srcBuild = (d) => Number(devenvBuildOf(path.join(d, 'dist', 'code-boss.mjs'))) || 0;
-+  const srcFound = srcCandidates.filter((d) => existsSync(path.join(d, '.git'))).sort((a, b) => srcBuild(b) - srcBuild(a));
-+  const srcRepo = srcFound[0] || srcCandidates[0];
-+  if (!val('--src') && srcFound.length > 1) log(`the release folder is ${srcRepo} (build ${srcBuild(srcRepo) || '?'}), the newest of ${srcFound.map((d) => `${d} (${srcBuild(d) || '?'})`).join(', ')}`);
-@@ 378 -0 +3
-+    // (a clone made from another release folder - an older one - follows the one chosen now)
-+    const relUrl = String(devenvGit(p.source, ['remote', 'get-url', 'release'], { allowFail: true }).stdout).trim();
-+    if (relUrl && !devenvSamePath(relUrl, srcRepo)) { devenvGit(p.source, ['remote', 'set-url', 'release', srcRepo]); log(`the release it merges from is now ${srcRepo} (was ${relUrl})`); }
-@@ 424 -1 +5
--  } else log(`the dev tool keeps build ${devenvBuildOf(p.toolBundle) || '?'} (--update-tool replaces it with this release's)`);
-+  } else {
-+    log(`the dev tool keeps build ${devenvBuildOf(p.toolBundle) || '?'} (--update-tool replaces it with this release's)`);
-+    const toolB = Number(devenvBuildOf(p.toolBundle)) || 0, relB = srcBuild(srcRepo);
-+    if (toolB && relB > toolB) warnings.push(`the dev tool is build ${toolB}, older than this release's ${relB} - devenv --update-tool moves it to ${relB} (the one it has is kept)`);
-+  }
-@@ 439 -0 +4
-+  {
-+    const contB = Number(devenvBuildOf(containerApp)) || 0, relB = srcBuild(srcRepo);
-+    if (contB && relB && relB < contB) warnings.push(`the release in ${srcRepo} is build ${relB}, older than the container's ${contB}: develop started from an old release. Pass the folder your releases are built in: devenv --src <it> --update-tool`);
-+  }
-@@ 448 -0 +2
-+    // (each one's file looked for after it is saved, and named: prod, 2026-12-02, said "on the Desktop" and the
-+    // developer found neither there)
-@@ 450 -2 +2
--    if (s1 && s2) log('on the Desktop: "Code Boss Dev" and "Deploy to Container"');
--    else warnings.push('the desktop shortcuts could not be made; start the dev tool with: "' + node + '" ' + serveArgs);
-+    if (s1.ok && s2.ok) log(`on the Desktop (${path.dirname(s1.file)}): "Code Boss Dev" and "Deploy to Container"`);
-+    else warnings.push(`the desktop shortcuts were not made${s1.why || s2.why ? ` (${s1.why || s2.why})` : ''}; start the dev tool with: "${node}" ${serveArgs}`);
-@@ 454 -1 +2
--  log(`done. Release ${relBuild} -> ${p.source} (develop); dev tool on http://127.0.0.1:${DEVENV_TOOL_PORT}`);
-+  // (it is not running yet: nothing answers that address until it is started - prod, 2026-12-02, opened it and got no page)
-+  log(`done. Release ${relBuild} -> ${p.source} (develop). The dev tool is not started by this: start it with "Code Boss Dev" (or "${node}" ${serveArgs}) - it opens on http://127.0.0.1:${DEVENV_TOOL_PORT}`);
-=== change src/launch-cmd.mjs
-base b06986aaf60fec1a905083a9
-new 31d98edb093c8aa7ba5db105
-@@ 478 -3 +6
--// other one 'Code Boss (unsafe)'"): "Code Boss" is the container's (sandbox-cmd.mjs); this launcher's is
--// "Code Boss (unsafe)" - code_boss with nothing between it and the machine. Its old "Code Boss" goes (only one that IS
--// this launcher's: node running an installed code-boss.mjs and nothing else - never the container's).
-+// other one 'Code Boss (unsafe)'"): "Code Boss" is the container's (sandbox-cmd.mjs).
-+// RETIRED (the developer, 2026-12-02: "yes please retire"): since 2026-11-16 a bare `node code-boss.mjs` outside the
-+// container sets the container up and starts it (scripts/build.mjs), so "Code Boss (unsafe)" started the container -
-+// with an update, which closed the developer's open code_boss - and "Stop Code Boss" (--kill) was refused outside.
-+// code_boss outside the container is the dev tool's "Code Boss Dev" (src/devenv.mjs). These shortcuts are no longer
-+// made, and the ones the launcher or the setup made are taken off the Desktop (lcRetireShortcuts).
-@@ 482 -0 +1
-+export const LC_RETIRED_SHORTCUTS = [LC_APP_NAME, LC_UNSAFE_SHORTCUT, 'Stop ' + LC_APP_NAME];
-@@ 510 -0 +21
-+/** The launcher's own "Stop Code Boss": node running an installed code-boss.mjs with --kill. */
-+export function lcIsAppStopShortcut(lnk) {
-+  let b;
-+  try { b = readFileSync(lnk); } catch { return false; }
-+  return /^"[^"]*[\\/]code-boss\.mjs" --kill$/i.test(lcLnkArguments(b).trim());
-+}
+=== change scripts/build-number.txt
+base 98e960712e08ff4642d412bb
+new cdecd1ee55b84b1ca486a0ee
+@@ 1 -1 +1
+-3005
++3007
+=== change src/agent/sandbox-image-cli.mjs
+base a6c319d45405d54ce608fb8b
+new a8e27a9ec142ee6c05cabc09
+@@ 557 -1 +3
+-    const text = readFileSync(startSrc, 'utf8').replace(/\r\n/g, '\n');
++    // (a command written down while images were on Z: names Z:, and images are on O: since 2026-12-03: a path on Z:
++    // is put on this image's letter, or the server would be started from a drive that is not there)
++    const text = readFileSync(startSrc, 'utf8').replace(/\r\n/g, '\n').replace(/(?<![A-Za-z0-9_])Z:(?=[\\/])/gi, SBI_DRIVE);
+@@ 577 -1 +1
+-    log(`  regionproperties ${ppSrc} -> wls\\regionproperties\\default (the pristine copy; a file not in Z:\\wls\\regionproperties is copied up from it)`);
++    log(`  regionproperties ${ppSrc} -> wls\\regionproperties\\default (the pristine copy; a file not in ${SBI_DRIVE}\\wls\\regionproperties is copied up from it)`);
+@@ 592 -1 +1
+-    log(`  tnsnames  ${tnsSrc} -> TNSNAMES\\default (the pristine copy; a file not in Z:\\TNSNAMES is copied up from it)`);
++    log(`  tnsnames  ${tnsSrc} -> TNSNAMES\\default (the pristine copy; a file not in ${SBI_DRIVE}\\TNSNAMES is copied up from it)`);
+=== change src/agent/sandbox-image.mjs
+base 4f7a2a1ee176af0ded010c7f
+new 3901a8a5d40c67c45297d1e8
+@@ 215 -2 +7
+-/** Where the tree's folders are INSIDE the sandbox: the drive letter the launcher gives the agent folder. */
+-export const SBI_DRIVE = 'Z:';
 +/**
-+ * The retired shortcuts on `desktop` (LC_RETIRED_SHORTCUTS) taken off it - only ones that are code_boss's launcher's
-+ * own (node running an installed code-boss.mjs, with nothing or --kill after it); a container's "Code Boss" or anyone
-+ * else's is left alone. Returns the files removed.
++ * Where the tree's folders are INSIDE the sandbox: the drive letter the launcher gives the agent folder.
++ * O: since 2026-12-03 (the developer: a script on the production box maps Z:, and the container would not start -
++ * "just change it from z to o"). Images made before then name Z: (image.json says which); an install on Z: moves to
++ * O: with its next update, which checks out an image made on O: (sbuMoveDrive).
 + */
-+export function lcRetireShortcuts(desktop, log = () => {}) {
-+  const gone = [];
-+  for (const n of LC_RETIRED_SHORTCUTS) {
-+    const f = path.join(desktop, n + '.lnk');
-+    if (!existsSync(f) || !(lcIsAppShortcut(f) || lcIsAppStopShortcut(f))) continue;
-+    try { unlinkSync(f); gone.push(f); } catch { /* left: it is said below */ }
-+  }
-+  if (gone.length) log('the shortcuts that ran code_boss outside the container are retired - removed from the Desktop: ' + gone.map((f) => '"' + path.basename(f, '.lnk') + '"').join(', '));
-+  return gone;
++export const SBI_DRIVE = 'O:';
+=== change src/agent/sandbox-setup-ui.mjs
+base b988e0b4b6dcbe3a1c4f9eba
+new c0dcab7e2d6d332836b18581
+@@ 97 -0 +53
++/**
++ * The drive letter the image in `tree` names: image.json's "drive", else the letter its copy of WebLogic names (an
++ * image made before the letter was recorded), else Z: (the only letter images had before O:). '' when nothing is
++ * installed there. The manager decides the same way (Container.imageDrive).
++ */
++export function sbuTreeDrive(tree) {
++  let img;
++  try { img = JSON.parse(readFileSync(path.join(tree, 'image.json'), 'utf8')); } catch { return ''; }
++  const d = String((img && img.drive) || '');
++  if (/^[A-Za-z]:$/.test(d)) return d.toUpperCase();
++  const home = String(img?.tools?.weblogic?.inside?.home || '');
++  if (/^[A-Za-z]:/.test(home)) return home.slice(0, 2).toUpperCase();
++  return 'Z:';
 +}
-@@ 537 -0 +1
-+  // (no longer makes any: see LC_RETIRED_SHORTCUTS - it takes the retired ones off)
-@@ 538 -7 +1
--  const appMjs = path.join(ctx.appdir, 'code-boss.mjs');
--  const ico = path.join(ctx.appdir, 'orange-star.ico');
--  const stopIco = path.join(ctx.appdir, 'stop-icon.ico');
--  const old = path.join(desktop, LC_APP_NAME + '.lnk');
--  if (existsSync(old) && lcIsAppShortcut(old)) { try { unlinkSync(old); } catch { /* left: it still starts this */ } }
--  lcMakeShortcut(path.join(desktop, LC_UNSAFE_SHORTCUT + '.lnk'), process.execPath, `"${appMjs}"`, ctx.base, existsSync(ico) ? ico : '', LC_APP_NAME + ' outside the container: not sandboxed (the container\'s is "' + LC_APP_NAME + '")');
--  lcMakeShortcut(path.join(desktop, 'Stop ' + LC_APP_NAME + '.lnk'), process.execPath, `"${appMjs}" --kill`, ctx.base, existsSync(stopIco) ? stopIco : (existsSync(ico) ? ico : ''), 'Force-stop all ' + LC_APP_NAME + ' processes');
-+  lcRetireShortcuts(desktop, (m) => lcLog(ctx, 'install: ' + m));
-@@ 589 -1 +1
--  lines.push('shortcut   = node.exe "' + appMjs + '"  (Desktop\\' + LC_UNSAFE_SHORTCUT + '.lnk); Stop -> ... --kill');
-+  lines.push('shortcuts  = none made; ' + LC_RETIRED_SHORTCUTS.map((n) => '"' + n + '"').join(', ') + ' removed from the Desktop when they are the launcher\'s own');
-=== change src/ui.html
-base 67eea27496e3d79380415e35
-new b6aa407a961de17b5c3da878
-@@ 13014 -1 +1
--  const SEND_TIMEOUT_HINT = 'It may be busy with something long, or stuck. If this keeps happening, stop code_boss and start it again (Stop in the container manager, or the Stop Code Boss shortcut): the conversation is kept.';
-+  const SEND_TIMEOUT_HINT = 'It may be busy with something long, or stuck. If this keeps happening, stop code_boss and start it again (Stop in the container manager): the conversation is kept.';
-=== change test/test-big-results.mjs
-base a44773718f126873c0046206
-new c2998bb24c5cc7195235d8ba
-@@ 113 -0 +1
-+  ok(/in ONE snippet, not a piece of it a step/.test(r7) && /Do not page through it a part at a time, step after step/.test(r7), '7: and, JSON as it is, to do that in ONE snippet - not paging through it a step at a time');
-=== change test/test-devenv.mjs
-base c26ca1616219e1c786457354
-new 4d457e0f4613974850196b9d
-@@ 246 -0 +36
-+    // (prod, 2026-12-02: "it said it put shortcuts on my desktop, but they're not there" - it now says where, from the
-+    // file it found after saving; and that the dev tool is not running until it is started)
-+    const said = [];
-+    await dv.runDevenvCommand({ argv: ['--root', ROOT, '--src', REL, '--tree', TREE], log: (m) => said.push(m) });
-+    ok(said.some((m) => m.includes('on the Desktop (' + own + ')')), `it says which Desktop folder the shortcuts are in (${said.find((m) => /on the Desktop/.test(m))})`);
-+    ok(said.some((m) => /The dev tool is not started by this: start it with "Code Boss Dev"/.test(m) && m.includes(':' + dv.DEVENV_TOOL_PORT)), 'and that the dev tool is not running until "Code Boss Dev" starts it');
++
++/**
++ * THE CONTAINER MOVED TO ANOTHER LETTER (an image on a new letter was just put in a folder whose old image named
++ * another - Z: to O:, 2026-12-03). The image's own files name the new letter already; what was made ON the old one
++ * is dealt with here:
++ *   - the WebLogic domain names the old letter in its scripts and config.xml: its marker is removed, so the domain
++ *     step makes it again (a domain without a marker is "incomplete", and is recreated);
++ *   - the paths code_boss keeps in the container's home (recent projects, settings: home\.code_boss\*.json), the
++ *     developer's home\env, home\.npmrc, home\.m2\settings.xml and WebLogic's written-down start command
++ *     (wls\domains\basic.start.txt) are rewritten from the old letter to the new.
++ * The projects themselves are not touched. Returns the lines to show.
++ */
++export function sbuMoveDrive(tree, from, to) {
++  const said = [];
++  const a = String(from || '').slice(0, 1).toUpperCase(), b = String(to || '').slice(0, 1).toUpperCase();
++  if (!/^[A-Z]$/.test(a) || !/^[A-Z]$/.test(b) || a === b) return said;
++  const marker = path.join(tree, 'wls', 'domains', 'basic.cb.json');
++  if (existsSync(marker)) {
++    try { rmSync(marker, { force: true }); said.push(`The WebLogic domain was made on ${a}: - it is made again on ${b}:`); }
++    catch (e) { said.push(`The WebLogic domain was made on ${a}: and could not be marked to be made again (${e.message}) - recreate it on the manager's WebLogic tab`); }
 +  }
-+  // THE NEWEST RELEASE FOLDER (prod, 2026-12-02: devenv cloned code_boss-src, an extract left from build 2733, while the
-+  // container ran 3003 - releases were built in another folder). Without --src it takes the newest of the folders a
-+  // release is built in (build-config.json's releaseDir, code_boss-src, code_boss-project\code_boss-src).
-+  {
-+    const mkRel = (dir, n) => { mkdirSync(path.join(dir, 'dist'), { recursive: true }); writeFileSync(path.join(dir, 'server.mjs'), 'x ' + n + '\n'); writeFileSync(path.join(dir, '.gitignore'), 'dist/\n'); writeFileSync(path.join(dir, 'dist', 'code-boss.mjs'), bundle(String(n))); git(dir, 'init', '-b', 'main'); commit(dir, 'Release build ' + n); };
-+    const HERE = path.join(T, 'setup-folder'), OLDREL = path.join(HERE, 'code_boss-src'), NEWREL = path.join(HERE, 'code_boss-project', 'code_boss-src');
-+    mkRel(OLDREL, 2300); mkRel(NEWREL, 2400);
-+    const ROOT2 = path.join(T, 'code_boss2', 'code'), P2 = dv.devenvPaths(ROOT2);
-+    const cwd0 = process.cwd(), log0 = console.log, said = [], notes = [];
-+    process.chdir(HERE);
-+    console.log = (...a) => notes.push(a.join(' '));
-+    try {
-+      // first from the old one, as on prod; then a run with no --src moves to the newest
-+      await dv.runDevenvCommand({ argv: ['--root', ROOT2, '--src', OLDREL, '--tree', TREE, '--no-shortcuts', '--no-push'], log: quiet });
-+      const oldTool = dv.devenvBuildOf(P2.toolBundle);
-+      await dv.runDevenvCommand({ argv: ['--root', ROOT2, '--tree', TREE, '--no-shortcuts', '--no-push'], log: (m) => said.push(m) });
-+      const relUrl = git(P2.source, 'remote', 'get-url', 'release').stdout.trim();
-+      console.log = log0;
-+      ok(oldTool === '2300' && relUrl.toLowerCase() === NEWREL.toLowerCase() && said.some((m) => /newest of/.test(m) && m.includes(NEWREL)), `with no --src, the newest release folder is taken (${relUrl}) and said`);
-+      ok(said.some((m) => m.includes('the release it merges from is now ' + NEWREL)), 'a clone made from the old one now merges from the new one, and says so');
-+      ok(notes.some((m) => /the dev tool is build 2300, older than this release's 2400 - devenv --update-tool/.test(m)), `and it says the dev tool is older than the release (${notes.find((m) => /dev tool is build/.test(m)) || 'nothing said'})`);
-+      // a release older than the container's: said, with what to do
-+      writeFileSync(path.join(TREE, 'tools', 'app', 'code-boss.mjs'), bundle('2500'));
-+      notes.length = 0; console.log = (...a) => notes.push(a.join(' '));
-+      await dv.runDevenvCommand({ argv: ['--root', ROOT2, '--tree', TREE, '--no-shortcuts', '--no-push'], log: quiet });
-+      console.log = log0;
-+      ok(notes.some((m) => /is build 2400, older than the container's 2500: develop started from an old release/.test(m)), 'a release older than the container\'s is said, with --src to fix it');
-+      writeFileSync(path.join(TREE, 'tools', 'app', 'code-boss.mjs'), bundle('2310'));
-+    } finally { console.log = log0; process.chdir(cwd0); }
++  // a path on the old letter: the letter, then a slash or backslash (JSON doubles the backslash; the first one is enough)
++  const re = new RegExp(`(?<![A-Za-z0-9_])${a}:(?=[\\\\/])`, 'gi');
++  const home = path.join(tree, 'home');
++  const files = [path.join(home, 'env'), path.join(home, '.npmrc'), path.join(home, '.m2', 'settings.xml'), path.join(tree, 'wls', 'domains', 'basic.start.txt')];
++  try { for (const n of readdirSync(path.join(home, '.code_boss'))) if (/\.json$/i.test(n)) files.push(path.join(home, '.code_boss', n)); } catch { /* no code_boss state yet */ }
++  const changed = [], failed = [];
++  for (const f of files) {
++    let text;
++    try { if (!statSync(f).isFile() || statSync(f).size > 4 * 1048576) continue; text = readFileSync(f, 'utf8'); } catch { continue; }
++    const next = text.replace(re, `${b}:`);
++    if (next === text) continue;
++    try { writeFileSync(f, next); changed.push(path.relative(tree, f)); } catch { failed.push(path.relative(tree, f)); }
++  }
++  if (changed.length) said.push(`Paths on ${a}: now name ${b}: in ${changed.join(', ')}`);
++  if (failed.length) said.push(`NOT changed (could not be written): ${failed.join(', ')} - they still name ${a}:`);
++  return said;
++}
++
+@@ 203 -1 +2
+-        if (busy2) { fail(new Error(`${busy2} Nothing was installed.`), ask ? 'ask' : 'retry'); return; }
++        // (an image made before 2026-12-03 names Z:; the ones made since name O: - a new image has to be made to move)
++        if (busy2) { fail(new Error(`${busy2} Nothing was installed.${fetched.drive === 'Z:' && SBI_DRIVE !== 'Z:' ? ` The published image (build ${fetched.build || '?'}) was made before images moved to ${SBI_DRIVE}: make a new one (on the reference box: node code-boss-setup.mjs image ...) and this install moves to ${SBI_DRIVE}.` : ''}`), ask ? 'ask' : 'retry'); return; }
+@@ 254 -0 +1
++          const wasDrive = sbuTreeDrive(st.tree);   // the letter the image being replaced named ('' on a first install)
+@@ 255 -1 +4
+-          done('copy', `Build ${fetched.build || '?'} is in ${st.tree}`);
++          const nowDrive = sbuTreeDrive(st.tree);
++          const moved = wasDrive && nowDrive && wasDrive !== nowDrive ? sbuMoveDrive(st.tree, wasDrive, nowDrive) : [];
++          if (moved.length) log(`sandbox: the container moved from ${wasDrive} to ${nowDrive} - ${moved.join('; ')}`);
++          done('copy', [`Build ${fetched.build || '?'} is in ${st.tree}`, ...(wasDrive && nowDrive && wasDrive !== nowDrive ? [`The container is now on ${nowDrive} (it was on ${wasDrive})`] : []), ...moved].join('\n'));
+=== change src/plugins/authoring.mjs
+base f35614f896dd65ab0bc4a36d
+new cba222e1eaa289db5c6082c5
+@@ 792 -1 +1
+-into your code. No "Z:\\tools\\jdk8", no "C:\\Oracle\\...", no ":7001", no "localhost:9222", no folder you
++into your code. No "O:\\tools\\jdk8", no "C:\\Oracle\\...", no ":7001", no "localhost:9222", no folder you
+@@ 814 -5 +5
+-  c.drive                "Z:" - everything is on this drive
+-  c.folders.projects     "Z:\\projects"  the developer's projects (any depth of sub-folders); writable
+-  c.folders.home         "Z:\\home"      the home in here (USERPROFILE, .m2, .npmrc, .code_boss); writable
+-  c.folders.scratch      "Z:\\.cb-run"   scratch; writable
+-  c.folders.tools        "Z:\\tools"     READ-ONLY: the JDKs, node, Maven, WebLogic. Never write there.
++  c.drive                "O:" - everything is on this drive
++  c.folders.projects     "O:\\projects"  the developer's projects (any depth of sub-folders); writable
++  c.folders.home         "O:\\home"      the home in here (USERPROFILE, .m2, .npmrc, .code_boss); writable
++  c.folders.scratch      "O:\\.cb-run"   scratch; writable
++  c.folders.tools        "O:\\tools"     READ-ONLY: the JDKs, node, Maven, WebLogic. Never write there.
+@@ 820 -1 +1
+-  c.tools                { jdk8: "Z:\\tools\\jdk8", jdk11: ..., node: ..., maven: ..., wls: ... } - what THIS image has
++  c.tools                { jdk8: "O:\\tools\\jdk8", jdk11: ..., node: ..., maven: ..., wls: ... } - what THIS image has
+@@ 824 -1 +1
+-  c.envFile              "Z:\\home\\env" - the developer's environment file for everything in here
++  c.envFile              "O:\\home\\env" - the developer's environment file for everything in here
+@@ 866 -1 +1
+-  w.home, w.javaHome             "Z:\\tools\\wls", "Z:\\tools\\jdk8" (WebLogic 12c runs on Java 8)
++  w.home, w.javaHome             "O:\\tools\\wls", "O:\\tools\\jdk8" (WebLogic 12c runs on Java 8)
+@@ 870 -1 +1
+-  w.domain.dir, .adminServer     "Z:\\wls\\domains\\basic", the admin server's name
++  w.domain.dir, .adminServer     "O:\\wls\\domains\\basic", the admin server's name
+@@ 877 -2 +2
+-  w.server.output                "Z:\\wls\\logs\\out.txt": its standard output and error - read it for more
+-  (WebLogic's things are under Z:\\wls: domains\\, logs\\, projprops\\ - made empty; the project's config is deployed
++  w.server.output                "O:\\wls\\logs\\out.txt": its standard output and error - read it for more
++  (WebLogic's things are under O:\\wls: domains\\, logs\\, projprops\\ - made empty; the project's config is deployed
+@@ 881 -1 +1
+-   Z:\\TNSNAMES, yours to change too; its default\\ is the image's copy, and a file missing from Z:\\TNSNAMES is
++   O:\\TNSNAMES, yours to change too; its default\\ is the image's copy, and a file missing from O:\\TNSNAMES is
+@@ 1003 -1 +1
+-    home\\downloads, which in here is b.downloads ("Z:\\home\\downloads") - wait for the file there and read it.
++    home\\downloads, which in here is b.downloads ("O:\\home\\downloads") - wait for the file there and read it.
+@@ 1007 -1 +1
+-  - UPLOADS: give the file's INSIDE path (e.g. "Z:\\projects\\my-app\\fixture.csv") to uploadFile() /
++  - UPLOADS: give the file's INSIDE path (e.g. "O:\\projects\\my-app\\fixture.csv") to uploadFile() /
+=== change src/release-settings.mjs
+base eb0699c33487db3c9c8dfe90
+new 1b5b02d8d7d660ecaea8cb68
+@@ 79 -2 +2
+-  const container = 'z:/home/.code_boss/plugins';
+-  if (process.platform === 'win32' && existsSync(container)) return container;
++  // (the container's letter: O: since 2026-12-03, Z: before - an install not yet moved is still on Z:)
++  if (process.platform === 'win32') for (const container of ['o:/home/.code_boss/plugins', 'z:/home/.code_boss/plugins']) if (existsSync(container)) return container;
+=== change test/test-plugin-container-host.mjs
+base 6fba0bb9285d1f22edc741aa
+new 1d6a718837c04f11bba62826
+@@ 160 -1 +1
+-  ok(/usually runs INSIDE a container on the developer's machine/.test(s) && /IT CAN ALSO RUN WITHOUT ONE/.test(s) && /check host\.container\.available before you use it/.test(s) && !/runs INSIDE a container on the developer's machine - always|no "plain machine" case/.test(s) && /Z:\\projects/.test(s) && /READ-ONLY/.test(s) && /c\.tools/.test(s), 'what the container is - and that code_boss can run without one (check host.container.available; host.browser works in both), its folders, what is read-only, where the tools are');
++  ok(/usually runs INSIDE a container on the developer's machine/.test(s) && /IT CAN ALSO RUN WITHOUT ONE/.test(s) && /check host\.container\.available before you use it/.test(s) && !/runs INSIDE a container on the developer's machine - always|no "plain machine" case/.test(s) && /O:\\projects/.test(s) && /READ-ONLY/.test(s) && /c\.tools/.test(s), 'what the container is - and that code_boss can run without one (check host.container.available; host.browser works in both), its folders, what is read-only, where the tools are');
 === change test/test-sandbox-cmd-e2e.mjs
-base 388cc72231173a92b335d2d0
-new 76412de67c065af08de260a4
-@@ 23 -1 +1
--import { lcMakeShortcut, lcIsAppShortcut } from '../src/launch-cmd.mjs';
-+import { lcMakeShortcut, lcIsAppShortcut, lcIsAppStopShortcut, lcRetireShortcuts } from '../src/launch-cmd.mjs';
-@@ 327 -4 +5
--    // (the developer, 2026-11-14: "let's make the container the default shortcut and call the other one 'Code Boss (unsafe)'")
--    const old = readLnk(path.join(D2, 'Code Boss (unsafe).lnk')), mine = readLnk(path.join(D2, 'Code Boss.lnk'));
--    ok(mA.made.length === 3 && old && old.args === `"${OLD}"` && mine && mine.args === `"${SELF[1]}" --tree "${A}" --no-pull --open-window` && sbcShortcutTree(path.join(D2, 'Code Boss.lnk')) === A && !existsSync(path.join(D2, 'Code Boss (container).lnk')),
--      'the container\'s shortcut is "Code Boss"; the app\'s own old "Code Boss" (outside the container) is "Code Boss (unsafe)" now, as it was');
-+    // (the developer, 2026-11-14: "let's make the container the default shortcut"; 2026-12-02: the app's own outside
-+    // shortcuts - "Code Boss (unsafe)", "Stop Code Boss", its "Code Boss" from before - are retired)
-+    const mine = readLnk(path.join(D2, 'Code Boss.lnk'));
-+    ok(mA.made.length === 3 && !existsSync(path.join(D2, 'Code Boss (unsafe).lnk')) && mine && mine.args === `"${SELF[1]}" --tree "${A}" --no-pull --open-window` && sbcShortcutTree(path.join(D2, 'Code Boss.lnk')) === A && !existsSync(path.join(D2, 'Code Boss (container).lnk')),
-+      'the container\'s shortcut is "Code Boss"; the app\'s own old "Code Boss" (outside the container) is gone, not renamed');
-@@ 332 -1 +1
--    ok(readdirSync(D2).filter((f) => f.endsWith('.lnk')).length === 4, 'made again (an update), they are replaced, not doubled');
-+    ok(readdirSync(D2).filter((f) => f.endsWith('.lnk')).length === 3, 'made again (an update), they are replaced, not doubled');
-@@ 336 -1 +2
--      lcMakeShortcut(path.join(D3, 'Code Boss.lnk'), process.execPath, `"${OLD}"`, CBD, '', 'Code Boss');
-+      lcMakeShortcut(path.join(D3, 'Code Boss (unsafe).lnk'), process.execPath, `"${OLD}"`, CBD, '', 'Code Boss (unsafe)');
-+      lcMakeShortcut(path.join(D3, 'Stop Code Boss.lnk'), process.execPath, `"${OLD}" --kill`, CBD, '', 'Stop Code Boss');
-@@ 340 -2 +8
--      ok(names.join() === ['Code Boss (unsafe).lnk', 'Code Boss.lnk', 'Kill Container.lnk', 'Start Container.lnk'].join() && sbcShortcutTree(path.join(D3, 'Code Boss.lnk')) === A && readLnk(path.join(D3, 'Code Boss (unsafe).lnk')).args === `"${OLD}"`,
--        `an older install's "Code Boss (container)" and the app's "Code Boss": the container's becomes "Code Boss", the app's "Code Boss (unsafe)" (${names.join(', ')})`);
-+      ok(names.join() === ['Code Boss.lnk', 'Kill Container.lnk', 'Start Container.lnk'].join() && sbcShortcutTree(path.join(D3, 'Code Boss.lnk')) === A,
-+        `an older install's "Code Boss (container)" beside the app's retired "Code Boss (unsafe)" and "Stop Code Boss": the container's becomes "Code Boss", the retired two are gone (${names.join(', ')})`);
-+      lcMakeShortcut(path.join(D3, 'Code Boss (unsafe).lnk'), process.execPath, `"${OLD}"`, CBD, '', 'x');
-+      lcMakeShortcut(path.join(D3, 'Stop Code Boss.lnk'), process.execPath, `"${OLD}" --kill`, CBD, '', 'x');
-+      ok(lcIsAppStopShortcut(path.join(D3, 'Stop Code Boss.lnk')) && !lcIsAppStopShortcut(path.join(D3, 'Code Boss (unsafe).lnk')) && !lcIsAppStopShortcut(path.join(D3, 'Kill Container.lnk')), 'the launcher knows its own Stop shortcut (code-boss.mjs --kill) from the others');
-+      const left = lcRetireShortcuts(D3);
-+      ok(left.length === 2 && !existsSync(path.join(D3, 'Code Boss (unsafe).lnk')) && !existsSync(path.join(D3, 'Stop Code Boss.lnk')) && existsSync(path.join(D3, 'Code Boss.lnk')), 'lcRetireShortcuts takes the two retired ones off and leaves the container\'s "Code Boss"');
-+      lcMakeShortcut(path.join(D3, 'Code Boss (unsafe).lnk'), process.execPath, `"${OLD}"`, CBD, '', 'x');
-@@ 355 -1 +1
--    ok(goneB.length === 3 && existsSync(path.join(D2, 'Code Boss (unsafe).lnk')) && readdirSync(D2).length === 1 && !existsSync(path.join(CBD, 'sandbox-icons')), 'uninstalling the folder they are for removes its three, and the icons; the app\'s own "Code Boss (unsafe)" stays');
-+    ok(goneB.length === 3 && readdirSync(D2).length === 0 && !existsSync(path.join(CBD, 'sandbox-icons')), 'uninstalling the folder they are for removes its three, and the icons');
+base 76412de67c065af08de260a4
+new f55501063872ec47c7be080d
+@@ 22 -0 +1
++import { sbuTreeDrive, sbuMoveDrive } from '../src/agent/sandbox-setup-ui.mjs';
+@@ 57 -2 +2
+-const image = async (build) => {
+-  await mk(path.join(WORK, 'agent', 'image.json'), JSON.stringify({ version: 1, build: String(build), createdAt: '2026-10-06T00:00:00Z', tools: { launcher: { hash: 'x' } } }));
++const image = async (build, drive = '') => {
++  await mk(path.join(WORK, 'agent', 'image.json'), JSON.stringify({ version: 1, build: String(build), createdAt: '2026-10-06T00:00:00Z', ...(drive ? { drive } : {}), tools: { launcher: { hash: 'x' } } }));
+@@ 162 -0 +28
++  console.log('\n[4z] an install on Z: takes a newer image made on O:, and moves to O: (with Z: held by something else)');
++  // (the developer, 2026-12-03: a script on the production box maps Z:, and the container would not start - "just change
++  // it from z to o". An install on Z: moves with its next update: the new image names O:)
++  if (existsSync('Z:\\') || existsSync('O:\\')) console.log('  SKIP: Z: or O: is in use on this machine');
++  else {
++    const ELSE = path.join(root, 'something-else-on-z');
++    await mkdir(ELSE, { recursive: true });
++    await mk(path.join(TREE, 'wls', 'domains', 'basic.cb.json'), '{"port":7201}');
++    await mk(path.join(TREE, 'wls', 'domains', 'basic.start.txt'), '"Z:\\tools\\jdk8\\bin\\java.exe"\n-cp "z:/tools/wls/x.jar"\n');
++    await mk(path.join(TREE, 'home', '.code_boss', 'recent.json'), JSON.stringify({ projects: ['Z:\\projects\\app', 'XYZ: not a path'] }));
++    await mk(path.join(TREE, 'home', 'env'), 'MY_TOOL=Z:\\home\\bin\nNOTE=see Z: drive\n');
++    ok(sbuTreeDrive(TREE) === 'Z:', 'an image that names no letter is on Z: (every image before O: was)');
++    spawnSync('subst', ['Z:', ELSE]);
++    try {
++      await image(2058, 'O:'); publish('image 2058 on O:');
++      const mv = await sandbox([]);
++      urls.push(mv.url);
++      ok(mv.code === 0 && /a newer image is on channel/.test(mv.text) && /the container moved from Z: to O:/.test(mv.text), `the update moves the container: ${(mv.text.match(/moved from .*/) || ['(not said)'])[0].slice(0, 140)}`);
++      ok(sbuTreeDrive(TREE) === 'O:' && !existsSync(path.join(TREE, 'wls', 'domains', 'basic.cb.json')), 'it names O: now, and the domain made on Z: is marked to be made again');
++      const rec = readFileSync(path.join(TREE, 'home', '.code_boss', 'recent.json'), 'utf8'), envF = readFileSync(path.join(TREE, 'home', 'env'), 'utf8'), stF = readFileSync(path.join(TREE, 'wls', 'domains', 'basic.start.txt'), 'utf8');
++      ok(JSON.parse(rec).projects[0] === 'O:\\projects\\app' && JSON.parse(rec).projects[1] === 'XYZ: not a path' && envF === 'MY_TOOL=O:\\home\\bin\nNOTE=see Z: drive\n' && stF === '"O:\\tools\\jdk8\\bin\\java.exe"\n-cp "O:/tools/wls/x.jar"\n',
++        'paths on Z: in the home and the written-down start command name O: - and a "Z:" that is not a path is left alone');
++      await ask(mv.url, 'POST', '/api/quit');
++      for (let i = 0; i < 40 && (await ask(mv.url, 'GET', '/api/status')); i++) await new Promise((r) => setTimeout(r, 150));
++    } finally { spawnSync('subst', ['Z:', '/D']); }
++  }
++  ok(sbuMoveDrive(TREE, 'O:', 'O:').length === 0 && sbuMoveDrive(TREE, '', 'O:').length === 0, 'no move from a letter to itself, or from none');
++
+=== change test/test-sandbox-image-e2e.mjs
+base a07379c9cf9297538a02d20f
+new 80a2c7c6cb8b58f4cb362468
+@@ 250 -1 +1
+-  ok(good.code === 0 && /weblogic\s+copied \(\d+ files, .*\) in \d+s - a plain copy/.test(good.text) && /3 file\(s\) that named .* now name Z:\\tools\\wls \/ Z:\\tools\\jdk8/.test(good.text) && /other folders its files name \(NOT changed/.test(good.text) && /C:\\Oracle\\Middleware\\Oracle_Home\s+\(1 file\)/.test(good.text) && /E:\\build\\jdk1\.8\.0_202\s+\(2 files\)/.test(good.text), `the home is copied as it is, and the run says what it rewrote: ${(good.text.match(/\d+ file\(s\) that named.*/) || ['(nothing)'])[0].slice(0, 110)}`);
++  ok(good.code === 0 && /weblogic\s+copied \(\d+ files, .*\) in \d+s - a plain copy/.test(good.text) && /3 file\(s\) that named .* now name O:\\tools\\wls \/ O:\\tools\\jdk8/.test(good.text) && /other folders its files name \(NOT changed/.test(good.text) && /C:\\Oracle\\Middleware\\Oracle_Home\s+\(1 file\)/.test(good.text) && /E:\\build\\jdk1\.8\.0_202\s+\(2 files\)/.test(good.text), `the home is copied as it is, and the run says what it rewrote: ${(good.text.match(/\d+ file\(s\) that named.*/) || ['(nothing)'])[0].slice(0, 110)}`);
+@@ 252 -2 +2
+-  ok(env1.includes('@set MW_HOME=Z:\\tools\\wls\r\n') && env1.includes('@set JAVA_HOME=Z:\\tools\\jdk8\r\n') && env1.includes('@set OTHER=' + WLS + '2\\x'), 'a script names the sandbox\'s home and Java now - and a LONGER path that only starts the same is left alone');
+-  ok((await readFile(path.join(AG, 'inventory', 'registry.xml'), 'utf8')).includes('home="Z:/tools/wls"') && (await readFile(path.join(AG, 'wlserver', '.product.properties'), 'utf8')) === 'JAVA_HOME=Z\\:\\\\tools\\\\jdk8\nWL_HOME=Z\\:\\\\tools\\\\wls\\\\wlserver\n', 'forward-slash and .properties spellings are rewritten in kind');
++  ok(env1.includes('@set MW_HOME=O:\\tools\\wls\r\n') && env1.includes('@set JAVA_HOME=O:\\tools\\jdk8\r\n') && env1.includes('@set OTHER=' + WLS + '2\\x'), 'a script names the sandbox\'s home and Java now - and a LONGER path that only starts the same is left alone');
++  ok((await readFile(path.join(AG, 'inventory', 'registry.xml'), 'utf8')).includes('home="O:/tools/wls"') && (await readFile(path.join(AG, 'wlserver', '.product.properties'), 'utf8')) === 'JAVA_HOME=O\\:\\\\tools\\\\jdk8\nWL_HOME=O\\:\\\\tools\\\\wls\\\\wlserver\n', 'forward-slash and .properties spellings are rewritten in kind');
+@@ 257 -3 +3
+-  ok(JSON.parse(await readFile(path.join(HOME, '.code_boss', 'sandbox-image', 'agent', 'image.json'), 'utf8')).drive === 'Z:', 'image.json says which drive letter the container lives on - the one its files were rewritten to');
+-  ok(ij.othersNamed.some((o) => o.folder === 'C:\\Oracle\\Middleware\\Oracle_Home') && !ij.othersNamed.some((o) => /^Z:/i.test(o.folder)), 'the other folders it names are listed (and kept in image.json): how a hard-coded path is seen');
+-  ok(ij.how === 'plain copy' && ij.recorded.home === WLS && ij.inside.home === 'Z:\\tools\\wls' && ij.inside.jdk === 'Z:\\tools\\jdk8', 'image.json records what the copy named and what it names now');
++  ok(JSON.parse(await readFile(path.join(HOME, '.code_boss', 'sandbox-image', 'agent', 'image.json'), 'utf8')).drive === 'O:', 'image.json says which drive letter the container lives on - the one its files were rewritten to');
++  ok(ij.othersNamed.some((o) => o.folder === 'C:\\Oracle\\Middleware\\Oracle_Home') && !ij.othersNamed.some((o) => /^O:/i.test(o.folder)), 'the other folders it names are listed (and kept in image.json): how a hard-coded path is seen');
++  ok(ij.how === 'plain copy' && ij.recorded.home === WLS && ij.inside.home === 'O:\\tools\\wls' && ij.inside.jdk === 'O:\\tools\\jdk8', 'image.json records what the copy named and what it names now');
+@@ 269 -0 +1
++  ok((await readFile(START, 'utf8')).split('\n')[2] === '"O:\\tools\\jdk8\\bin\\java.exe"' && (await readFile(START, 'utf8')).includes('-cp "O:\\tools\\wls\\'), 'a command written down while images were on Z: is put on the image\'s letter, O:');
+@@ 283 -1 +1
+-  ok(withPp.code === 0 && /regionproperties .*commonconfig-src -> wls\\regionproperties\\default \(the pristine copy; a file not in Z:\\wls\\regionproperties is copied up from it\)/.test(withPp.text) && (await readFile(path.join(PPD, 'teb', 'app.properties'), 'utf8')).includes('db.url') && existsSync(path.join(PPD, 'common.properties')) && /agent\/wls\/regionproperties\/default\/teb\/app\.properties/.test(ppCommitted),
++  ok(withPp.code === 0 && /regionproperties .*commonconfig-src -> wls\\regionproperties\\default \(the pristine copy; a file not in O:\\wls\\regionproperties is copied up from it\)/.test(withPp.text) && (await readFile(path.join(PPD, 'teb', 'app.properties'), 'utf8')).includes('db.url') && existsSync(path.join(PPD, 'common.properties')) && /agent\/wls\/regionproperties\/default\/teb\/app\.properties/.test(ppCommitted),
+@@ 330 -1 +1
+-  ok(withTn.code === 0 && /tnsnames\s+.*tnsnames-src -> TNSNAMES\\default \(the pristine copy; a file not in Z:\\TNSNAMES is copied up from it\)/.test(withTn.text) && (await readFile(path.join(IMG, 'agent', 'TNSNAMES', 'default', 'tnsnames.ora'), 'utf8')).includes('DEV') && tnCommitted.trim() === 'agent/TNSNAMES/default/tnsnames.ora',
++  ok(withTn.code === 0 && /tnsnames\s+.*tnsnames-src -> TNSNAMES\\default \(the pristine copy; a file not in O:\\TNSNAMES is copied up from it\)/.test(withTn.text) && (await readFile(path.join(IMG, 'agent', 'TNSNAMES', 'default', 'tnsnames.ora'), 'utf8')).includes('DEV') && tnCommitted.trim() === 'agent/TNSNAMES/default/tnsnames.ora',
+=== change test/test-sandbox-install-window-e2e.mjs
+base ee7ef0c6f29cbe07739afc57
+new b6271bca34d18d5bdf2a212f
+@@ 32 -1 +1
+-if (existsSync('Z:\\')) { console.log('SKIP: drive Z: is in use on this machine, and the container lives on Z:'); process.exit(0); }
++if (existsSync('O:\\')) { console.log('SKIP: drive O: is in use on this machine, and the container lives on O:'); process.exit(0); }
+@@ 50 -1 +1
+-  await mk(path.join(WORK, 'agent', 'image.json'), JSON.stringify({ version: 1, build: String(build), createdAt: '2026-10-06T00:00:00Z', tools: { launcher: { hash: 'x', files: 40, bytes: 2 * 1048576 }, jdk8: { hash: 'y', files: 411, bytes: 179 * 1048576 } } }));
++  await mk(path.join(WORK, 'agent', 'image.json'), JSON.stringify({ version: 1, build: String(build), createdAt: '2026-10-06T00:00:00Z', drive: 'O:', tools: { launcher: { hash: 'x', files: 40, bytes: 2 * 1048576 }, jdk8: { hash: 'y', files: 411, bytes: 179 * 1048576 } } }));
+@@ 170 -1 +1
+-  spawnSync('subst', ['Z:', elsewhere]);
++  spawnSync('subst', ['O:', elsewhere]);
+@@ 175 -1 +1
+-    await page.waitForFunction(() => /Drive Z:/.test(document.getElementById('error').textContent), { timeout: 8000 });
++    await page.waitForFunction(() => /Drive O:/.test(document.getElementById('error').textContent), { timeout: 8000 });
+@@ 177 -1 +1
+-    ok(/Drive Z: is already in use on this machine/.test(said) && /cannot use another one/.test(said) && /Nothing was downloaded or installed/.test(said), `the window says so at once: ${said.slice(0, 100)}...`);
++    ok(/Drive O: is already in use on this machine/.test(said) && /cannot use another one/.test(said) && /Nothing was downloaded or installed/.test(said), `the window says so at once: ${said.slice(0, 100)}...`);
+@@ 179 -1 +1
+-  } finally { spawnSync('subst', ['Z:', '/D']); }
++  } finally { spawnSync('subst', ['O:', '/D']); }
+@@ 270 -1 +1
+-  ok(u.code === 0 && !existsSync(TREE) && !existsSync('Z:\\image.json'), `afterwards: uninstalled, the folder and its drive letter gone (${out.join(' | ').slice(-80)})`);
++  ok(u.code === 0 && !existsSync(TREE) && !existsSync('O:\\image.json'), `afterwards: uninstalled, the folder and its drive letter gone (${out.join(' | ').slice(-80)})`);
 === end
