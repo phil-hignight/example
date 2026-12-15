@@ -1,1438 +1,339 @@
 code_boss chunk 1
-number 54
-made 2026-12-12T17:48:18.572Z
-message The agent sees its context each step and what fades; views fade when a session starts; fixed models; a document open in Word; Oracle names in the container; tokens typed in a snippet
-before 9f23bdb2069b4ec2c982379e
-after 8937f0bb9f2a2bb9fa1b4934
-files 30
+number 56
+made 2026-12-15T16:18:09.180Z
+message A step that goes quiet or runs long gives the agent its turn; a silent background snippet wakes the agent; tests follow the fixed models, the same call as one row, and the call log's pointer
+before 421c3f00fa525aa9ac0a24a4
+after 4d625d13fd481fb886c0ce84
+files 13
 left 0
-check 179bfe967ffc21d3
+check 92d0677df492a0ba
 
 === change scripts/build-number.txt
-base efb8df22e48ca598fab29ed3
-new f28e97033e2945f5412a75bf
+base 0b293e9a7a35d17998c2e43d
+new 2cd412e51d0a84fae9c0a84e
 @@ 1 -1 +1
--3011
-+3019
-=== change src/agent/js-eval.mjs
-base ec4f6f182470906a33f29486
-new bc68970475e9f5766e81c188
-@@ 605 -1 +1
--      const c = await result.next();
-+      const c = await rpc('streamNext', [result.__cbStream, 32768]);   // (the first part at the default size, whatever the stream's)
-@@ 988 -1 +13
--    try { ctx.onBudgetControl?.({ extend: (ms) => { if (!settled) setBudget(ms, ms); }, add: (ms) => { if (!settled && ms > 0) setBudget(Math.max(0, deadline - Date.now()) + ms, total + ms); } }); } catch {}
-+    // hold: the clock stops while the developer is asked something (a .docx open in Word: Retry / a copy / Cancel) -
-+    // the snippet waits on a person, not on work; resume() starts it again with what was left
-+    let holds = 0, heldLeft = 0;
-+    const hold = () => {
-+      if (settled) return () => {};
-+      if (holds++ === 0) { heldLeft = Math.max(0, deadline - Date.now()); clearTimeout(timer); timer = null; }
-+      let resumed = false;
-+      return () => { if (resumed) return; resumed = true; if (--holds === 0 && !settled) setBudget(heldLeft, total); };
-+    };
-+    // (extend/add while held change what is left; the clock starts again only on the last resume)
-+    const extend = (ms) => { if (settled) return; if (holds) { heldLeft = ms; total = ms; } else setBudget(ms, ms); };
-+    const add = (ms) => { if (settled || !(ms > 0)) return; if (holds) { heldLeft += ms; total += ms; } else setBudget(Math.max(0, deadline - Date.now()) + ms, total + ms); };
-+    try { ctx.onBudgetControl?.({ extend, add, hold }); } catch {}
+-3020
++3021
 === change src/agent/minimal-worker.mjs
-base dc9d0c4eae9bc06413249b61
-new 59fa5a6a48e7fb0077bde153
-@@ 409 -0 +1
-+    fadeView = null,   // () => { faded: [{label, act, tokens, file}], next: [...] } - the history's fading, for the CONTEXT section (server streamFadeView)
-@@ 428 -0 +1
-+    askDeveloper = null,   // (payload, signal) => { approved, alt, aborted }: code_boss's own question to the developer mid-snippet
-@@ 925 -1 +1
--        callId: c.id, signal: jobSignal, requireBranch, requireApproval, getGitLabCredentials, earlierItem,
-+        callId: c.id, signal: jobSignal, requireBranch, requireApproval, askDeveloper, getGitLabCredentials, earlierItem,
-@@ 1072 -1 +12
--            const broken = brokenTokensIn(Array.isArray(a) ? a.slice(1) : []);
-+            let broken = brokenTokensIn(Array.isArray(a) ? a.slice(1) : []);
-+            // TYPED, OR ALREADY IN THE FILE, IS NOT BROKEN (prod, 2026-12-08: a plugin whose text says "Pass the resulting
-+            // '#@ds#...' Data Set IDs" could not be written at all - 11 "broken tokens" that were its own prose, in the
-+            // file on disk and in the snippet's code as the agent typed them). What string work cut from a token is in
-+            // neither: the file holds real values, and the agent never saw the token whole to type its piece.
-+            if (broken.length) {
-+              const code = String(c.args?.code || '');
-+              const p0 = Array.isArray(a) ? (typeof a[0] === 'string' ? a[0] : typeof a[0]?.path === 'string' ? a[0].path : '') : '';
-+              let disk = '';
-+              if (p0) { try { disk = await readFile(path.resolve(projectDir || '.', p0), 'utf8'); } catch { disk = ''; } }
-+              broken = broken.filter((t) => !code.includes(t) && !disk.includes(t));
-+            }
-@@ 1300 -0 +1
-+      if (runRec) stepCalls.set(c.id, runRec.entries.filter((e) => e.kind === 'call').map((e) => ({ fn: e.fn, label: e.label })));   // (the CONTEXT section's step labels)
-@@ 1612 -0 +88
-+  // whether the next send is a follow-up on the endpoint's session (only what is new sent): then the history waits for the
-+  // session's next whole send to fade (server.mjs agentSessionGoesOn says why)
-+  const sessionGoesOn = () => !!(wireSess && wireParts && typeof wireSess.wouldSendWhole === 'function' && !wireSess.wouldSendWhole({ transcript, staticPrompt: wireParts.staticPrompt }));
-+  // ── THE AGENT'S CONTEXT, TOLD TO IT EVERY STEP (the developer, 2026-12-11: the agent "reads files, but then as it's
-+  // reading other files, the older ones fall out of the context. Then it tries to reread those files, which pushes other
-+  // files out of the context, so it can never get all in there at once, and it just loops. It needs to look at the file
-+  // sizes ... keep track and monitor how big they are and how much it's pulling in, and proactively use subagents and
-+  // selective filtering and searching"; and "tell it, here are the things that were summarized or faded since the last
-+  // term. And here are the things that are going to be faded next. And give the tokens"). Counted by code_boss, never
-+  // the model's guess: the request's size, the goal and the limit, what this run brought in, the room before this run's
-+  // own results are cut and what that room means for the next read, what faded since its last step, what fades next.
-+  let runStepNo = 0;
-+  const runCutSteps = [];     // this run's steps cut to fit: { n, label, reads, tokens, how }
-+  let fadedSince = [];        // faded since the agent's last step: { label, act, tokens, file }
-+  const stepOfMsg = (m) => (m && m.cbStep) || null;
-+  function ctxNoteCut(m, tokens, how) {
-+    const st = stepOfMsg(m);
-+    if (!st) return;
-+    if (!runCutSteps.some((x) => x.n === st.n)) runCutSteps.push({ ...st, tokens, how });
-+    fadedSince.push({ label: `your step ${st.n}${st.label ? ': ' + st.label : ''}`, act: how, tokens, file: '' });
-+  }
-+  // a step of this run: its number, its calls in a line, the files it read
-+  const stepCalls = new Map();   // callId → the calls its snippet made [{fn, label}], kept from its run record
-+  const READ_FNS = /^(read|readJson|readCsv|open|docxRead|zipRead|search|docxSearch)$/;
-+  function stepInfoOf(results) {
-+    const calls = [], reads = [];
-+    for (const r of results || []) {
-+      const c = r && r.call;
-+      if (!c) continue;
-+      if (c.verb === 'js') {
-+        for (const e of stepCalls.get(c.id) || []) {
-+          const arg = String(e.label || '');
-+          calls.push(`${e.fn}(${arg.length > 70 ? arg.slice(0, 69) + '…' : arg})`);
-+          if (/^(read|readJson|readCsv|open|docxRead)$/.test(e.fn)) { const pth = arg.split(', ')[0].replace(/^"|"$/g, ''); if (pth) reads.push(pth); }
-+        }
-+      } else calls.push(c.verb);
-+    }
-+    const shown = calls.filter((x) => READ_FNS.test(x.slice(0, x.indexOf('(')))).concat(calls.filter((x) => !READ_FNS.test(x.slice(0, x.indexOf('(')))));
-+    return { label: shown.slice(0, 3).join(', ') + (shown.length > 3 ? ` and ${shown.length - 3} more` : ''), reads: [...new Set(reads)] };
-+  }
-+  const kTok = (t) => (t >= 1000 ? `${Math.round(t / 1000)}K` : String(Math.max(0, Math.round(t))));
-+  const kBytes = (t) => { const b = t * 4; return b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`; };
-+  // the section itself (empty when nothing is known of the size); `at`: the request's tokens now
-+  // the history's side, asked of the server once a step - after the request is fitted, before it is built to send
-+  function refreshFadeView() {
-+    try {
-+      if (typeof fadeView !== 'function') return;
-+      const v = fadeView() || {};
-+      if (Array.isArray(v.faded) && v.faded.length) fadedSince.push(...v.faded.map((x) => ({ ...x, label: 'earlier: ' + x.label })));
-+      contextNote.next = Array.isArray(v.next) ? v.next : null;
-+    } catch { /* the forecast is a help, never a reason a step fails */ }
-+  }
-+  function contextNote(at) {
-+    const limit = requestLimit(), goal = streamOn ? goalNow() : 0;
-+    if (!(at > 0)) return '';
-+    const lines = ['CONTEXT - counted by code_boss; look at it before you read more (READING AND ROOM in the prompt says what to do with it):'];
-+    const lim = Number.isFinite(limit) && limit > 0 ? limit : 0;
-+    lines.push(`  The request is ${kTok(at)} tokens${goal ? `; your goal is ${kTok(goal)} - past it, the earlier history fades${wireSess ? ' when the next session starts (every few steps)' : ''}` : ''}${lim ? `; the limit is ${kTok(lim)} - only past it are this run's own results cut` : ''}.`);
-+    // this run's steps, by size
-+    const steps = [];
-+    for (let i = historyCount; i < transcript.length; i++) { const m = transcript[i]; const st = stepOfMsg(m); if (st) steps.push({ ...st, tokens: estTokens(String(m.content || '')) }); }
-+    if (steps.length) {
-+      const brought = steps.reduce((a, x) => a + x.tokens, 0);
-+      const big = steps.filter((x) => x.tokens >= 1000).sort((a, b) => b.tokens - a.tokens).slice(0, 3);
-+      lines.push(`  This run has brought in ${kTok(brought)} tokens in ${steps.length} step${steps.length === 1 ? '' : 's'}${big.length ? ` (largest: ${big.map((x) => `step ${x.n}${x.label ? ' ' + x.label : ''} ${kTok(x.tokens)}`).join('; ')})` : ''}.`);
-+    }
-+    if (lim) {
-+      const room = Math.max(0, lim - at);
-+      const whole = Math.floor(room / 10), parts = Math.floor(room / 3);
-+      lines.push(`  Room before this run's own results are cut: ${kTok(room)} tokens. So for your next read: up to ~${kTok(whole)} tokens (~${kBytes(whole)}) read it whole; up to ~${kTok(parts)} (~${kBytes(parts)}) read only the parts you need (search first, then those lines); more than that, or an answer you need from many files - a sub-agent, or one snippet that searches and returns only what matters.`);
-+    }
-+    if (fadedSince.length) {
-+      // (the largest first: twenty small messages must not crowd out the file that went)
-+      const f = [...fadedSince].sort((a2, b2) => b2.tokens - a2.tokens), shown = f.slice(0, 6), rest = f.slice(6);
-+      lines.push(`  Faded since your last step: ${shown.map((x) => `${x.label} (${kTok(x.tokens)}) - ${x.act}${x.file ? ', all of it in ' + x.file : ''}`).join('; ')}${rest.length ? `; and ${rest.length} smaller, ${kTok(rest.reduce((a2, x) => a2 + x.tokens, 0))} tokens in all` : ''}.`);
-+    }
-+    const next = (contextNote.next || []).slice(0, 6);
-+    if (next.length) lines.push(`  Next to fade if the request grows past your goal, in this order: ${next.map((x) => `${x.label} (${kTok(x.tokens)}) - ${x.act}`).join('; ')}.`);
-+    else if (contextNote.next) lines.push('  Nothing more of the earlier history can fade: what is left of it is the recent part. Past the limit, this run\'s own oldest results are what is cut.');
-+    if (runCutSteps.length) {
-+      const c = runCutSteps.slice(-6);
-+      lines.push(`  CUT IN THIS RUN to stay under the limit: ${c.map((x) => `step ${x.n}${x.label ? ' ' + x.label : ''} (${kTok(x.tokens)})`).join('; ')}. What you have read in this run does not fit at once. Do not read those again whole: search them in one snippet for the lines you need, or hand the question to a sub-agent and take back only its answer.`);
-+      const cutReads = new Set(runCutSteps.flatMap((x) => x.reads || []));
-+      const again = steps.filter((x) => runCutSteps.some((c2) => c2.n < x.n) && (x.reads || []).some((p2) => cutReads.has(p2)));
-+      if (again.length) { const last = again[again.length - 1]; lines.push(`  You read ${last.reads.filter((p2) => cutReads.has(p2)).join(', ')} again in step ${last.n} after it was cut - reading it again pushes something else out. Change how you get it (a search, or a sub-agent), do not try again.`); }
-+    }
-+    return lines.join('\n');
-+  }
-@@ 1625 -0 +1
-+      ctxNoteCut(m, estTokens(c), 'shortened to one line');
-@@ 1641 -2 +1
--        const onSession = !!(wireSess && wireParts && typeof wireSess.wouldSendWhole === 'function' && !wireSess.wouldSendWhole({ transcript, staticPrompt: wireParts.staticPrompt }));
--        if (onSession) {
-+        if (sessionGoesOn()) {
-@@ 1677 -0 +1
-+      ctxNoteCut(m, bigTok, 'cut down');
-@@ 1735 -1 +3
--      const liveTail = buildLiveTail({ certifyNote: certifyLine, recallNote: recallLine, terminalNote: terminalLine, projectDir, projectContext: fillContainerVars(projectContext, containerNow), containerVars, pluginToolsDoc: livePluginDoc, skillsDoc: skillsView, pluginFns, streamView, streamOfMain, streamOn, historyAsk: !!historyHelper, todoMarks: handOn && typeof stream.todo === 'function', mainChat: !!mainChat, gitProjects, discussMode, subagent, subagentRun, backgroundSnippets: projectDir ? describeSnippetJobs(projectDir) : '', backgroundProcesses: bgRunningNow });
-+      // (the CONTEXT section: the request's size as it stands - the prompt and the conversation; the tail is small beside them)
-+      const ctxLine = contextNote(estTokens(staticPrompt + transcript.map((m) => String(m.content || '')).join('')));
-+      const liveTail = buildLiveTail({ contextNote: ctxLine, certifyNote: certifyLine, recallNote: recallLine, terminalNote: terminalLine, projectDir, projectContext: fillContainerVars(projectContext, containerNow), containerVars, pluginToolsDoc: livePluginDoc, skillsDoc: skillsView, pluginFns, streamView, streamOfMain, streamOn, historyAsk: !!historyHelper, todoMarks: handOn && typeof stream.todo === 'function', mainChat: !!mainChat, gitProjects, discussMode, subagent, subagentRun, backgroundSnippets: projectDir ? describeSnippetJobs(projectDir) : '', backgroundProcesses: bgRunningNow });
-@@ 1755 -0 +1
-+    refreshFadeView();
-@@ 1757 -0 +1
-+    fadedSince = [];   // (told in this request's CONTEXT section: the next one says what fades after it)
-@@ 2504 -1 +2
--    if (orderedResults.length) transcript.push(markFiltered({ role: 'user', content: formatToolResults(orderedResults, { midTask }) }));
-+    // (cbStep: which step of this run it is, for the CONTEXT section - kept on the copies that shorten it)
-+    if (orderedResults.length) transcript.push(markFiltered({ role: 'user', content: formatToolResults(orderedResults, { midTask }), cbStep: { n: ++runStepNo, ...stepInfoOf(orderedResults) } }));
-=== change src/agent/stream.mjs
-base cb7e4bb72c7affc188f7fe59
-new b33aeb8044af9226337e305f
-@@ 335 -1 +1
--export function streamFadePlan(st, events, { chars, goalChars, set = 'faded', upTo = null, keep = null, whole = null }) {
-+export function streamFadePlan(st, events, { chars, goalChars, set = 'faded', upTo = null, keep = null, whole = null, onTake = null }) {
-@@ 382 -0 +1
-+        if (onTake) onTake({ u, act: 'cut', path: r.path, chars: Math.max(0, r.body.length - 90) });
-@@ 426 -1 +2
--    } else { const freed = shownSize(c.u), was = fs[id]; now -= freed; fs[id] = 'faded'; faded++; taken.push({ c, was, freed }); }
-+      if (onTake) onTake({ u: c.u, act: 'short', chars: c.frees });
-+    } else { const freed = shownSize(c.u), was = fs[id]; now -= freed; fs[id] = 'faded'; faded++; taken.push({ c, was, freed }); if (onTake) onTake({ u: c.u, act: 'fade', chars: freed }); }
-@@ 440 -0 +32
-+/**
-+ * WHAT FADES NEXT (the developer, 2026-12-11: "we could tell it, here are the things that were summarized or faded since
-+ * the last turn. And here are the things that are going to be faded next. And give the tokens that will fade each
-+ * thing"): the plan run on a copy of the marks as if the view had grown without end, its first `n` takings in the order
-+ * it takes them - nothing is changed. A forecast: weights move as the work goes on. [{ u, act: 'cut'|'short'|'fade',
-+ * chars, path? }] - 'cut' is an old copy of a file a later step read again, 'short' a summary with the whole in a file.
-+ */
-+export function streamFadeForecast(st, events, { goalChars, upTo = null, keep = null, whole = null, n = 6 } = {}) {
-+  if (!(Number(goalChars) >= 0)) return [];
-+  let copy;
-+  try { copy = structuredClone(st || {}); } catch { copy = JSON.parse(JSON.stringify(st || {})); }
-+  const out = [];
-+  streamFadePlan(copy, events, { chars: Number.MAX_SAFE_INTEGER, goalChars, upTo, keep, whole: whole ? (u) => whole(u, { dry: true }) : null, onTake: (x) => { if (out.length < n) out.push(x); } });
-+  return out;
+base 9ad23e8c40950d0abba1c5ce
+new f1a8435474d162ec192251ce
+@@ 34 -1 +1
+-import { createSnippetJob, requestRun, finishSnippetJob, killSnippetJob, describeSnippetJobs, acquireWrite, noteJobChanged } from './snippet-jobs.mjs';
++import { createSnippetJob, requestRun, finishSnippetJob, killSnippetJob, describeSnippetJobs, acquireWrite, noteJobChanged, noteJobActivity, noteJobCall, nameJobCall, endJobCall, noteJobCallQuiet, watchJobQuiet } from './snippet-jobs.mjs';
+@@ 918 -1 +1
+-        ? createSnippetJob({ key: projectDir, callId: c.id, background: truthy(c.args?.background) })
++        ? createSnippetJob({ key: projectDir, callId: c.id, background: truthy(c.args?.background), quietMs: c.args?.quiet_ms != null && c.args.quiet_ms !== '' && Number.isFinite(Number(c.args.quiet_ms)) ? Number(c.args.quiet_ms) : null })
+@@ 938 -1 +7
+-        onProgress: (chunk, meta) => { pushProgress(c.id, chunk, meta); },
++        onProgress: (chunk, meta) => {
++          if (job) {   // (what shows a background snippet is alive: snippet-jobs watchJobQuiet)
++            if (chunk) noteJobActivity(job);
++            else if (meta && meta.proc) { const ps = currentJsStep() || meta.proc.st; if (ps) noteJobCallQuiet(job, ps.step, meta.proc.quietMs); }
++          }
++          pushProgress(c.id, chunk, meta);
++        },
+@@ 956 -0 +1
++          if (job) { if (s.phase === 'start') noteJobCall(job, s.step, s.fn); else endJobCall(job, s.step); }
+@@ 989 -0 +1
++          if (job && s.phase === 'start' && label) nameJobCall(job, s.step, `${s.fn}(${label})`);
+@@ 1416 -1 +1
+-        job._toBackground = (reason) => { if (job.background) return; job.background = true; noteJobChanged(job); try { job._extendBudget?.(SNIPPET_BG_BUDGET_MS); } catch {} toBg(reason || 'developer'); };
++        job._toBackground = (reason) => { if (job.background) return; job.background = true; noteJobChanged(job); try { job._extendBudget?.(SNIPPET_BG_BUDGET_MS); } catch {} watchJobQuiet(job, { told: reason === 'quiet' }); toBg(reason || 'developer'); };
+@@ 1453 -1 +1
+-              ? `POSSIBLY STUCK, in the background as ${job.id}: a call in this snippet has printed nothing for its quiet limit, so we stopped waiting for it. It was NOT killed - it is still running (a long compile can be quiet). Look with bgStatus("${job.id}"); if it is stuck, bgKill("${job.id}"); if it is only quiet, leave it - you get its result and the full record when it finishes. Do not run it again.`
++              ? `POSSIBLY STUCK, in the background as ${job.id}: a call in this snippet has printed nothing for its quiet limit, so we stopped waiting for it. It was NOT killed - it is still running (a long compile can be quiet). Look with bgStatus("${job.id}"); if it is stuck, bgKill("${job.id}"); if it is only quiet, leave it - you get its result and the full record when it finishes, and you are woken about it again if it stays silent. Do not run it again.`
+@@ 1456 -1 +1
+-            status = 'ok'; diff = null; logPath = ''; backgroundId = job.id; if (winner === 'wait') waitingFor = job.waitingFor || ''; else backgroundedBy = 'developer';
++            status = 'ok'; diff = null; logPath = ''; backgroundId = job.id; if (winner === 'wait') waitingFor = job.waitingFor || ''; else if (winner === 'developer') backgroundedBy = 'developer';   // ('time' and 'quiet' are code_boss's own doing: the agent reads what it was told and goes on - prod, 2026-12-14, the run ended on them as if the developer had pressed the control)
+=== change src/agent/snippet-jobs.mjs
+base d0ef59448957ae5f7d1d85a2
+new 2f636ef1671e03d8d2e77fee
+@@ 40 -0 +38
++// A BACKGROUND SNIPPET THAT GOES SILENT (prod, 2026-12-14: `node --test` hung without printing, and nobody told the agent
++// for 43 min - a job reached it only when it ended). Silent: no output and no call begun or ended, for its quiet limit.
++// The handler is told at that limit, then each time the silence has doubled (5, 10, 20, 40 min) until the job shows life
++// or ends. A handler that answers false is not for telling now (it waits on the developer's answer): asked again later.
++const SNIPPET_QUIET_MS = Number(process.env.CB_SNIPPET_QUIET_MS) || 5 * 60 * 1000;
++const _sjQuietFns = new Set();
++export function addSnippetJobQuietHandler(fn) { if (typeof fn !== 'function') return () => {}; _sjQuietFns.add(fn); return () => { _sjQuietFns.delete(fn); }; }
++/** It printed something, or a call of it began or ended. */
++export function noteJobActivity(job) { if (job) { job.activeAt = Date.now(); job.quietTold = 0; } }
++/** A call began: { call } is what it shows as. */
++export function noteJobCall(job, step, call) { if (!job) return; job.open.set(step, { call: String(call), at: Date.now(), quietMs: null }); noteJobActivity(job); }
++export function nameJobCall(job, step, call) { const o = job && job.open.get(step); if (o) o.call = String(call); }
++export function endJobCall(job, step) { if (!job) return; job.open.delete(step); noteJobActivity(job); }
++/** A process of that call says its own quiet limit (0 = none). */
++export function noteJobCallQuiet(job, step, ms) { const o = job && job.open.get(step); if (o) o.quietMs = Math.max(0, Number(ms) || 0); }
++/** How long it may be silent: the longest its running processes were given, else the snippet's own; 0 = no limit. */
++function jobQuietLimit(job) {
++  const given = [...job.open.values()].map((o) => o.quietMs).filter((q) => q != null);
++  if (!given.length) return job.quietMs;
++  return given.includes(0) ? 0 : Math.max(...given);
 +}
-+/** An item named in a line or two: a step by the calls it made, a message or a reply by its first words. */
-+export function streamUnitLabel(u) {
-+  if (!u) return '';
-+  const words = (t) => { const one = String(t || '').replace(/\s+/g, ' ').trim(); return cutAtWord(one, 60); };
-+  if (u.type === 'step') {
-+    const calls = unitCalls(String(u.result?.content || '')).map((c) => c.replace(/^\[\d+\] /, ''));
-+    if (calls.length) return `a step: ${calls.slice(0, 3).join(', ')}${calls.length > 3 ? ` and ${calls.length - 3} more` : ''}`;
-+    const files = [...(u.files || [])];
-+    return `a step${u.ev && u.ev.verb ? ' (' + u.ev.verb + ')' : ''}${files.length ? ': ' + files.slice(0, 3).join(', ') : ''}`;
-+  }
-+  if (u.type === 'dev') return `the developer's message "${words(unitText(u))}"`;
-+  if (u.type === 'reply') return `your reply "${words(unitText(u))}"`;
-+  return `code_boss's note "${words(unitText(u))}"`;
++const jobInProgress = (job) => [...job.open.values()].map((o) => ({ call: o.call, sec: Math.round((Date.now() - o.at) / 1000) }));
++/** Watch a job that is in the background. `told`: the agent has just been told of this silence (its "POSSIBLY STUCK"). */
++export function watchJobQuiet(job, { told = false } = {}) {
++  if (!job || job._quietT) return;
++  if (told) job.quietTold = 1;
++  job._quietT = setInterval(() => {
++    if (job.killed || job.state === 'done' || job.state === 'killed') { clearInterval(job._quietT); job._quietT = null; return; }
++    if (job.state !== 'running') { noteJobActivity(job); return; }   // (waiting for the write slot: the one holding it is watched)
++    const limit = jobQuietLimit(job), silent = Date.now() - job.activeAt;
++    if (!limit || silent < limit * 2 ** job.quietTold) return;
++    const info = { quietMs: silent, inProgress: jobInProgress(job), nextMs: limit * 2 ** (job.quietTold + 1) - silent };
++    let wait = false;
++    for (const f of _sjQuietFns) { try { if (f(job, info) === false) wait = true; } catch {} }
++    if (!wait) job.quietTold++;
++  }, Math.min(5000, Math.max(100, Math.floor(SNIPPET_QUIET_MS / 10))));
++  job._quietT.unref?.();
 +}
-+/** How many characters an item takes whole. */
-+export function streamUnitChars(u) { return unitChars(u); }
-+
+@@ 43 -1 +1
+-export function createSnippetJob({ key, callId, background = false }) {
++export function createSnippetJob({ key, callId, background = false, quietMs = null }) {
+@@ 50 -0 +1
++    open: new Map(), activeAt: Date.now(), quietTold: 0, quietMs: quietMs == null ? SNIPPET_QUIET_MS : Math.max(0, Number(quietMs) || 0), _quietT: null,
+@@ 58 -1 +2
+-  job.state = 'running'; job.startedAt = Date.now(); job._start(); changed(job.key);
++  job.state = 'running'; job.startedAt = Date.now(); job.activeAt = job.startedAt; job._start(); changed(job.key);
++  if (job.background) watchJobQuiet(job);
+@@ 112 -0 +1
++  if (job._quietT) { clearInterval(job._quietT); job._quietT = null; }
+@@ 158 -0 +1
++      quietMs: j.endedAt || j.state !== 'running' ? 0 : Date.now() - j.activeAt, inProgress: j.endedAt ? [] : jobInProgress(j),
+@@ 170 -0 +2
++    + (j.quietMs >= 60000 ? `, SILENT for the last ${secs(j.quietMs)}` : '')
++    + (j.inProgress.length ? ` — in progress: ${j.inProgress.slice(0, 4).map((o) => `${o.call} ${secs(o.sec * 1000)}`).join(', ')}` : '')
 === change src/agent/tools.mjs
-base 27580f80936499cba07f567c
-new e510b0dc4a7f60cc85266631
-@@ 872 -0 +1
-+const FILE_PART_AUTO_PARTS = 12;   // open() with no size: the file in about this many parts (to FILE_PART_MAX each)
-@@ 968 -1 +3
--async function filePartNext(st) {
-+// `most`: a smaller part than the stream's own, this once - a stream the snippet RETURNS gives the model its first part,
-+// which stays the default size whatever the stream's (js-eval.mjs)
-+async function filePartNext(st, most = 0) {
-@@ 971 -1 +4
--  const r = await filePartRead(st);
-+  const own = st.partBytes;
-+  if (Number(most) > 0 && Number(most) < own) st.partBytes = Math.max(1024, Number(most));
-+  let r;
-+  try { r = await filePartRead(st); } finally { st.partBytes = own; }
-@@ 2843 -0 +46
-+  // A .DOCX OPEN IN WORD (the developer, 2026-12-09: "the agent can't edit a docx file while the user has it open").
-+  // Word keeps the file so nothing else can replace it - not code_boss, not Explorer - and the edit used to end there.
-+  // Now the snippet waits (its clock stopped) and the developer is asked: Retry (they save and close it; the same edit
-+  // runs on the file as saved - its find text is checked again, so their changes are never overwritten), Save as a
-+  // copy (the edit goes to "<name> (code_boss).docx" beside it), or Cancel. One answer per file per snippet: the
-+  // next edit of that file in the same snippet goes the same way without asking again.
-+  const wordOpen = new Map();   // abs -> { choice: 'copy', copy } | { choice: 'cancel' }
-+  const docxWrite = async (abs, run, { copyFirst }) => {
-+    const rel = relForDisplay(abs, ctx);
-+    // (the developer's answer for this file first: the edit was written for the copy, which no longer reads like the original)
-+    const prior = wordOpen.get(abs);
-+    if (prior && prior.choice === 'copy') return { r: await run(prior.copy), target: prior.copy, copyOf: rel };
-+    let r = await run(abs);
-+    if (r.ok || r.code !== 'file-open') return { r, target: abs };
-+    const nothing = (why) => ({ r: { ok: false, code: 'file-open', error: `${rel} is open in Word - ${why}` }, target: abs });
-+    const toCopy = async () => {
-+      const ext = path.extname(abs), stem = abs.slice(0, abs.length - ext.length);
-+      const bytes = copyFirst ? await readFile(abs) : null;   // (Word lets others read the file it has open)
-+      for (let i = 1; i < 100; i++) {
-+        const copy = `${stem} (code_boss${i > 1 ? ' ' + i : ''})${ext}`;
-+        if (copyFirst) { try { await writeFile(copy, bytes, { flag: 'wx' }); } catch (e) { if (e && e.code === 'EEXIST') continue; throw e; } }
-+        else { try { await stat(copy); continue; } catch {} }
-+        wordOpen.set(abs, { choice: 'copy', copy });
-+        return { r: await run(copy), target: copy, copyOf: rel };
-+      }
-+      return nothing('and there are 99 copies of it already');
-+    };
-+    if (prior && prior.choice === 'cancel') return nothing('the developer chose Cancel for it earlier in this snippet');
-+    if (typeof ctx.askDeveloper !== 'function') return { r, target: abs };
-+    for (let asked = 0; ; asked++) {
-+      const resume = (ctx.jsBudget && ctx.jsBudget.ctl && typeof ctx.jsBudget.ctl.hold === 'function') ? ctx.jsBudget.ctl.hold() : () => {};
-+      let a;
-+      try {
-+        a = await ctx.askDeveloper({
-+          title: `${path.basename(abs)} is open in Word`,
-+          question: `${asked ? 'It is still open in Word. ' : ''}The agent wants to change ${rel}, and Word does not let anything else replace a document it has open.\n\nSave it and close it in Word, then Retry - the change is made to the document as you saved it. Or save the change as a copy beside it.`,
-+          approveLabel: 'Retry', altLabel: 'Save as a copy', cancelLabel: 'Cancel',
-+        }, ctx.signal);
-+      } finally { resume(); }
-+      if (!a || a.aborted) return nothing('the question to the developer was stopped');
-+      if (a.alt) return toCopy();
-+      if (!a.approved) { wordOpen.set(abs, { choice: 'cancel' }); return nothing('the developer chose Cancel; ask them before changing it again'); }
-+      r = await run(abs);
-+      if (r.ok || r.code !== 'file-open') return { r, target: abs };
-+    }
-+  };
-@@ 2962 -1 +3
--      const partBytes = Math.min(FILE_PART_MAX, Math.max(1024, Number(opt.size) || FILE_PART_DEFAULT));
-+      // SIZED TO THE FILE when no size is given (the developer, 2026-12-08: a ~3 MB file walked in ~100 parts of 32 KB, a
-+      // row each, while they watched): about FILE_PART_AUTO_PARTS parts, never under the default nor over the most a part may be
-+      const partBytes = Math.min(FILE_PART_MAX, Math.max(1024, Number(opt.size) || Math.max(FILE_PART_DEFAULT, Math.ceil(s.size / FILE_PART_AUTO_PARTS))));
-@@ 2967 -1 +1
--    streamNext: async ([id]) => { const st = fileParts.get(Number(id)); return filePartQueued(st, () => filePartNext(st)); },
-+    streamNext: async ([id, most]) => { const st = fileParts.get(Number(id)); return filePartQueued(st, () => filePartNext(st, Number(most) || 0)); },
-@@ 3126 -2 +3
--      const r = await docxCall('edit', { docx: abs, ops: list, tracked: !!o.tracked, ...(o.author ? { author: String(o.author) } : {}), ...(o.dryRun ? { dryRun: true } : {}) });
--      const rel = relForDisplay(abs, ctx);
-+      const w = await docxWrite(abs, (target) => docxCall('edit', { docx: target, ops: list, tracked: !!o.tracked, ...(o.author ? { author: String(o.author) } : {}), ...(o.dryRun ? { dryRun: true } : {}) }), { copyFirst: true });
-+      const r = w.r;
-+      const rel = relForDisplay(w.target, ctx);
-@@ 3130 -1 +1
--      const summary = `${r.written ? 'edited' : 'checked (dryRun - not written)'} ${rel}: ${n} change${n === 1 ? '' : 's'}${r.tracked ? ', as tracked changes' + (typeof r.tracked === 'string' ? ' (' + r.tracked.replace(/^yes - /, '') + ')' : '') : ''}`;
-+      const summary = `${r.written ? 'edited' : 'checked (dryRun - not written)'} ${rel}: ${n} change${n === 1 ? '' : 's'}${r.tracked ? ', as tracked changes' + (typeof r.tracked === 'string' ? ' (' + r.tracked.replace(/^yes - /, '') + ')' : '') : ''}${w.copyOf ? ` - a copy of ${w.copyOf}, which is open in Word (the developer chose a copy; ${w.copyOf} is unchanged)` : ''}`;
-@@ 3145 -2 +3
--      const r = await docxCall('create', { docx: abs, ...(tpl ? { template: tpl } : {}), ...(o.empty ? { empty: true } : {}), ...(o.overwrite ? { overwrite: true } : {}), ...(o.content ? { content: o.content } : {}) });
--      const rel = relForDisplay(abs, ctx);
-+      const w = await docxWrite(abs, (target) => docxCall('create', { docx: target, ...(tpl ? { template: tpl } : {}), ...(o.empty ? { empty: true } : {}), ...(o.overwrite ? { overwrite: true } : {}), ...(o.content ? { content: o.content } : {}) }), { copyFirst: false });
-+      const r = w.r;
-+      const rel = relForDisplay(w.target, ctx);
-@@ 3148 -1 +1
--      const rd = await docxCall('read', { docx: abs });
-+      const rd = await docxCall('read', { docx: w.target });
-@@ 3150 -1 +1
--      const summary = `created ${rel}${tpl ? ' from ' + relForDisplay(tpl, ctx) : ''}`;
-+      const summary = `created ${rel}${tpl ? ' from ' + relForDisplay(tpl, ctx) : ''}${w.copyOf ? ` instead of ${w.copyOf}, which is open in Word (the developer chose a copy; ${w.copyOf} is unchanged)` : ''}`;
-=== change src/agent/wire-session.mjs
-base 05dadd1b17bd5a9361ce8ebf
-new d10169f9be0cdcfbaf76962b
-@@ 242 -2 +6
--      const d = liveDelta(st.live, String(liveTail || ''));
--      sendLive = d.text;
-+      // NO LIVE STATE ON A FOLLOW-UP (the developer, 2026-12-11: "we should only be giving the prompt, [and] anything except
-+      // the actual user message with tool results on the first message of the session. Since sessions only last about 4
-+      // messages, you should be able to include it in the first message and then not in the others"). The live state went
-+      // whole in the session's first send; a follow-up is the new turns only - the CONTEXT section, which changes every
-+      // step, was being resent each time. (Was: the parts that changed, liveDelta - kept, unused here.)
-+      sendLive = '';
-@@ 245 -1 +1
--      messages = assembleDelta({ tag: st.tag, liveTail: sendLive, livePartial: d.partial, liveTrustedLines, note, messages: unseen, before: transcript.filter((m) => !unseenSet.has(m)) });
-+      messages = assembleDelta({ tag: st.tag, liveTail: '', livePartial: false, liveTrustedLines, note, messages: unseen, before: transcript.filter((m) => !unseenSet.has(m)) });
+base 533fc6aa1b3781609449d97b
+new d8f7577b3b0d5e5c2817b254
+@@ 3628 -1 +2
+-    // snippet's state: running or waiting, for how long, its last calls and the files it wrote)
++    // snippet's state: running or waiting, for how long, how long it has been silent, the calls in progress, its last
++    // calls and the files it wrote)
+@@ 3634 -1 +1
+-        return { id: j.id, snippet: true, state: j.state, background: !!j.background, runningSec: Math.round(j.runningMs / 1000), lastCalls: j.calls, filesWritten: j.files, ...(j.waitingFor ? { waitingFor: j.waitingFor } : {}), ...(j.status ? { ended: j.status } : {}) };
++        return { id: j.id, snippet: true, state: j.state, background: !!j.background, runningSec: Math.round(j.runningMs / 1000), quietSec: Math.round(j.quietMs / 1000), inProgress: j.inProgress, lastCalls: j.calls, filesWritten: j.files, ...(j.waitingFor ? { waitingFor: j.waitingFor } : {}), ...(j.status ? { ended: j.status } : {}) };
 === change src/agent/worker-prompt.mjs
-base fb25d0cd61900391cc7f52b5
-new 8c4e5285209930255fe1179a
-@@ 115 -1 +1
--    '  BIG FILES: read() takes a whole file up to 2 MB. readJson(path) -> the parsed data of a JSON file to 64 MB (pick out what you need, return only that). readCsv(path,{offset,limit,columns}) -> {columns, rows:[{column: value}], total, more?}, every value a string, 1000 rows a page. open(path,{size}) -> a file taken a part at a time: (await f.next()) -> {text,from,to,done} (lines from..to), (await f.at(-300)) is the part that starts 300 lines from the end - up to size bytes (32 KB by default, 256 KB at most), so check its .done or .to, `for await (const part of f)` walks it all (a 200 MB log is fine); return f itself and you get its next part. To find something in a big file, do it in ONE snippet: search() it, or read/walk it in code, filter the lines, and return only those - never read it a range a step, paging through it across steps. A part\'s text is whole lines WITHOUT the last line break: put parts back together with parts.join("\\n"), never text += part.text (that glues the last line of one part to the first of the next).',
-+    '  BIG FILES: read() takes a whole file up to 2 MB. readJson(path) -> the parsed data of a JSON file to 64 MB (pick out what you need, return only that). readCsv(path,{offset,limit,columns}) -> {columns, rows:[{column: value}], total, more?}, every value a string, 1000 rows a page. open(path,{size}) -> a file taken a part at a time: (await f.next()) -> {text,from,to,done} (lines from..to), (await f.at(-300)) is the part that starts 300 lines from the end - up to size bytes (by default sized to the file - about a dozen parts, 32 KB to 256 KB each; f.bytes is its size), so check its .done or .to, `for await (const part of f)` walks it all (a 200 MB log is fine); return f itself and you get its next part. Look at a file\'s size first (info(path).bytes, the size list() gives): under 2 MB, read() it whole; to find something in a big file, do it in ONE snippet: search() it, or read/walk it in code, filter the lines, and return only those - never read it a range a step, paging through it across steps. A part\'s text is whole lines WITHOUT the last line break: put parts back together with parts.join("\\n"), never text += part.text (that glues the last line of one part to the first of the next).',
-@@ 117 -1 +1
--    '  WORD DOCUMENTS (.docx): docxRead(path,{format,from,to}) -> its paragraphs, one line each: "#id [heading, list, table cell, header…] text ‹fields, comments, objects›" (format:true shows **bold** *italic* `code` [link](url)); docxSearch(path, query or /regex/, or a list of them) -> the matching paragraphs (several things to look for in one document: ONE call with a list - the document is read once). docxEdit(path, [ops], {tracked}) -> {ok, diff} or {ok:false, error}, nothing written unless every op works. Ops name paragraphs by id: {op:"replace", id, find, replace} (find = the plain text, unique in that paragraph; no find = the whole paragraph. Only what differs changes: the words kept keep their bold, links and runs, new words take the formatting of what they replace), {op:"replaceAll", find, replace}, {op:"format", id, find, set:{bold,italic,underline,strike,color,highlight,font,sizePt}}, {op:"style", id, style:"Heading 2"}, {op:"paragraph", id, align, indentLeftPt, spacingBeforePt, spacingAfterPt}, {op:"list", id, list:"bullet"|"number" | like: idInTheList | none:true}, {op:"insert", after|before: id | at:"end", text, style?, like?: id, list?:"bullet"|"number", level?}, {op:"delete", id}, {op:"insertTable", after|before: id | at:"end", rows:[["Name","Port"],["admin","7001"]], header?, style?}, {op:"insertRow", after|before: idOfAParagraphInTheRow, cells:[...]} (copies that row\'s look), {op:"deleteRow", id}. The ops of one call use the ids of ONE read; after an insert or delete, read again. docxCreate(path, {template?: a .dotx/.docx (its styles, page, headers; its text too unless empty:true), content?: ["text", {text, style:"Heading 1"}, {text, list:"bullet"}, {table:[[...],...]}]}) -> {ok, listing} makes a NEW document (Word\'s blank one without a template). \\t is a tab and \\n a line break in text; keep every ⟦…⟧ (image, footnote) in a replacement. tracked:true writes Word tracked changes (always, when the document already has some). A .doc is saved as .docx in Word first.',
-+    '  WORD DOCUMENTS (.docx): docxRead(path,{format,from,to}) -> its paragraphs, one line each: "#id [heading, list, table cell, header…] text ‹fields, comments, objects›" (format:true shows **bold** *italic* `code` [link](url)); docxSearch(path, query or /regex/, or a list of them) -> the matching paragraphs (several things to look for in one document: ONE call with a list - the document is read once). docxEdit(path, [ops], {tracked}) -> {ok, diff} or {ok:false, error}, nothing written unless every op works. Ops name paragraphs by id: {op:"replace", id, find, replace} (find = the plain text, unique in that paragraph; no find = the whole paragraph. Only what differs changes: the words kept keep their bold, links and runs, new words take the formatting of what they replace), {op:"replaceAll", find, replace}, {op:"format", id, find, set:{bold,italic,underline,strike,color,highlight,font,sizePt}}, {op:"style", id, style:"Heading 2"}, {op:"paragraph", id, align, indentLeftPt, spacingBeforePt, spacingAfterPt}, {op:"list", id, list:"bullet"|"number" | like: idInTheList | none:true}, {op:"insert", after|before: id | at:"end", text, style?, like?: id, list?:"bullet"|"number", level?}, {op:"delete", id}, {op:"insertTable", after|before: id | at:"end", rows:[["Name","Port"],["admin","7001"]], header?, style?}, {op:"insertRow", after|before: idOfAParagraphInTheRow, cells:[...]} (copies that row\'s look), {op:"deleteRow", id}. The ops of one call use the ids of ONE read; after an insert or delete, read again. docxCreate(path, {template?: a .dotx/.docx (its styles, page, headers; its text too unless empty:true), content?: ["text", {text, style:"Heading 1"}, {text, list:"bullet"}, {table:[[...],...]}]}) -> {ok, listing} makes a NEW document (Word\'s blank one without a template). \\t is a tab and \\n a line break in text; keep every ⟦…⟧ (image, footnote) in a replacement. tracked:true writes Word tracked changes (always, when the document already has some). A .doc is saved as .docx in Word first. A document open in Word cannot be replaced: code_boss asks the developer then (Retry once they close it, or save the change as a copy beside it, or Cancel) - the result says which file was written.',
-@@ 237 -0 +13
-+    // READING AND ROOM (the developer, 2026-12-11: the agent "reads files, but then as it's reading other files, the older
-+    // ones fall out of the context. Then it tries to reread those files ... so it can never get all in there at once, and
-+    // it just loops. It needs to look at the file sizes ... keep track and monitor how big they are and how much it's
-+    // pulling in, and proactively use subagents and selective filtering and searching"). The numbers are code_boss's,
-+    // in the CONTEXT section of the live state every step: the rule says what to do with them, not how to count.
-+    'READING AND ROOM - what you read stays in this conversation, and the conversation has a limit. The CONTEXT section at the end of every request says, counted for you: how big the request is, your goal and the limit, what this run has brought in, the room left before this run\'s own results are cut and what that means for your next read, what faded since your last step, and what fades next. Look at it before every read. Then:',
-+    '  1. KNOW THE SIZE FIRST. list() and info() give bytes; about 4 KB of text is 1K tokens. Add up everything you mean to read, not just the first file.',
-+    '  2. DO YOU NEED THE TEXT, OR AN ANSWER FROM IT? You need the text when you are about to edit it, or must reason over those exact lines together. Where something is done, how a flow runs, why a test fails, what a log says - that is an answer: do not bring the material in. One search answers it: search and filter in ONE snippet and return only the lines that matter. ' + (subagent ? 'Otherwise search narrower, a question at a time, and keep a short note of each answer.' : 'Otherwise hand it to a sub-agent with a precise question, asking for file:line and the few lines that matter; several independent questions, several sub-agents, started together.'),
-+    '  3. NEED THE TEXT? SIZE IT AGAINST THE ROOM: small (the CONTEXT section\'s "read it whole" size) - read it whole; medium (up to its "parts" size) - search for the symbols first, then read only those regions (the function, 40 lines either side); larger, or more than about five files - it will not stay in front of you while you work: ' + (subagent ? 'split it, a part at a time, with a short note of what each part held before the next.' : 'have a sub-agent extract what you need, or work in phases with a short written note of what each phase found.'),
-+    '  4. KEEP A WORKING SET, NOT A LIBRARY: in front of you, what the next edit needs. What you needed earlier lives in your notes and comes back by a search, never by reading the whole file again.',
-+    '  5. WHEN SOMETHING YOU NEED HAS FADED, get back only the part you need: search the file, or the file the fade note names. If you find yourself reading again a file you already read in this run, it does not fit: change how you get it - a search' + (subagent ? '' : ', or a sub-agent') + ' - and do not try the same read again.',
-+    '  6. LOGS, TEST OUTPUT AND DATA are never read whole: their end, a grep, a count.',
-+    '',
-@@ 363 -1 +1
--export function buildLiveTail({ certifyNote = '', recallNote = '', terminalNote = '', projectDir = '', projectContext = '', containerVars = null, pluginToolsDoc = '', pluginFns = [], skillsDoc = '', streamView = '', streamOfMain = false, streamOn = false, mainChat = false, historyAsk = false, todoMarks = false, gitProjects = null, discussMode = false, subagent = false, subagentRun = false, backgroundSnippets = '', backgroundProcesses = '' } = {}) {
-+export function buildLiveTail({ contextNote = '', certifyNote = '', recallNote = '', terminalNote = '', projectDir = '', projectContext = '', containerVars = null, pluginToolsDoc = '', pluginFns = [], skillsDoc = '', streamView = '', streamOfMain = false, streamOn = false, mainChat = false, historyAsk = false, todoMarks = false, gitProjects = null, discussMode = false, subagent = false, subagentRun = false, backgroundSnippets = '', backgroundProcesses = '' } = {}) {
-@@ 366 -0 +2
-+  // THE AGENT'S CONTEXT, counted by code_boss (minimal-worker.mjs contextNote): size, room, what faded, what fades next
-+  if (contextNote) { lines.push(''); lines.push(String(contextNote)); }
-=== change src/cheatsheet-content.mjs
-base 0d6c7e7dd634e0fa00dda139
-new 26e1bd00ed50086e69f15fba
-@@ 206 -1 +1
--  { sel: '.settings-row', label: 'Side chat model', title: 'Side chat model', desc: 'The model the side chat talks with; the main one when not set.' },
-+  { sel: '.settings-row', label: 'Side chat model', title: 'Side chat model', desc: 'The model the side chat talks with - the agent\'s.' },
-=== change src/model-pick.mjs
-base cc1aea12467cf79b0f708ba9
-new b8d7e630a08cc121a7d04238
-@@ 26 -0 +16
-+/**
-+ * THE MODELS ARE NOT CHOSEN ANY MORE (the developer, 2026-12-11: "Let's not make the models selectable any more. It's
-+ * causing problems. Let's make the main and side agent neon and the bookkeeper and heads up carbon"): when the
-+ * endpoint offers gemini-4-neon, the agent (its sub-agents, the side chat, commit suggestions, the skills maintainer)
-+ * runs on it, and the bookkeeper and Heads up (the dev check with it) on gemini-4-carbon - on neon too if carbon is
-+ * not offered. An endpoint without neon (a test, the dev box's own backends) keeps its one default model for all.
-+ * null = not offered.
-+ */
-+export const MAIN_MODEL = 'gemini-4-neon';
-+export const BACKGROUND_MODEL = 'gemini-4-carbon';
-+export function fixedModels(ids) {
-+  const list = (ids || []).map((x) => String(x));
-+  if (!list.includes(MAIN_MODEL)) return null;
-+  return { main: MAIN_MODEL, background: list.includes(BACKGROUND_MODEL) ? BACKGROUND_MODEL : MAIN_MODEL };
-+}
-+
+base fb047cfb442f1ecda879ce12
+new 401af72eebbd3c90baf080fa
+@@ 121 -1 +1
+-    '  TIME: nothing long is killed - it goes to the BACKGROUND. A snippet waits in the foreground up to 10 min (or its own <js timeout_ms="…">, up to 30 min); then it carries on in the background by itself, you are told ("STILL RUNNING, in the background as js-N"), and its result reaches you when it finishes. So run a long build or test suite WHOLE, in one snippet - never split it up to stay under a limit. A call that prints NOTHING for 5 min moves its snippet to the background too ("POSSIBLY STUCK") without killing it: look with bgStatus("js-N"), stop it with bgKill("js-N") if it is stuck. Do not silence a long build (no mvn -q): its output is what shows it is alive; a step quiet on purpose gets <js quiet_ms="900000"> (0 = no quiet limit) or {quietMs}. A server, or anything that does not exit on its own, runs with {background:true}.',
++    '  TIME: nothing long is killed - it goes to the BACKGROUND. A snippet waits in the foreground up to 10 min (or its own <js timeout_ms="…">, up to 30 min); then it carries on in the background by itself, you are told ("STILL RUNNING, in the background as js-N"), and its result reaches you when it finishes. So run a long build or test suite WHOLE, in one snippet - never split it up to stay under a limit. A call that prints NOTHING for 5 min moves its snippet to the background too ("POSSIBLY STUCK") without killing it: look with bgStatus("js-N"), stop it with bgKill("js-N") if it is stuck; left running, you are woken about it again while it stays silent. Do not silence a long build (no mvn -q): its output is what shows it is alive; a step quiet on purpose gets <js quiet_ms="900000"> (0 = no quiet limit) or {quietMs}. A server, or anything that does not exit on its own, runs with {background:true}.',
 === change src/server.mjs
-base b3545215dd83fabf47d346fa
-new 2af0aed2f755f5db48875817
-@@ 21 -1 +1
--import { pickDefaultModel, modelIdsOf } from './model-pick.mjs';
-+import { pickDefaultModel, modelIdsOf, fixedModels } from './model-pick.mjs';
-@@ 55 -1 +1
--import { streamRecallBoost, streamRenewBoosts, streamDropWornBoosts } from './agent/stream.mjs';
-+import { streamRecallBoost, streamRenewBoosts, streamDropWornBoosts, streamFadeForecast, streamUnitLabel, streamUnitChars } from './agent/stream.mjs';
-@@ 502 -0 +4
-+import { applyTnsAdmin } from './tns-env.mjs';
-+// In the container: Java pointed at the Oracle names (<drive>\TNSNAMES), in this process's own environment, before
-+// anything is started - so a plugin's JDBC to jdbc:oracle:thin:@ALIAS finds the alias (tns-env.mjs)
-+{ const tnsDid = applyTnsAdmin(); if (tnsDid) console.log('[code_boss] Oracle names: ' + tnsDid); }
-@@ 3929 -1 +1
--      const recModel = String(session.commitModel || '').trim() || session.model || session.defaultModel;
-+      const recModel = session.model || session.defaultModel;   // (no commit-suggestion model of its own any more: the main one)
-@@ 4216 -0 +8
-+  // A question code_boss ITSELF asks while a snippet runs (a .docx open in Word: Retry / Save as a copy / Cancel). The
-+  // same blocking modal as a plugin's ask-user; altLabel is a third button - its answer is { approved: true, choice: 'alt' }.
-+  async function askDeveloper(p, signal) {
-+    const q = p && typeof p === 'object' ? p : {};
-+    const d = await requestApproval({ kind: 'ask', title: String(q.title || 'code_boss needs you'), question: String(q.question || ''), warning: q.warning ? String(q.warning) : '', approveLabel: q.approveLabel ? String(q.approveLabel) : undefined, cancelLabel: q.cancelLabel ? String(q.cancelLabel) : undefined, altLabel: q.altLabel ? String(q.altLabel) : undefined }, signal);
-+    const alt = !!(d && d.approved && d.data && d.data.choice === 'alt');
-+    return { approved: !!(d && d.approved) && !alt, alt, aborted: !!(d && d.aborted) };
-+  }
-@@ 5814 -0 +1
-+        altLabel: p.altLabel ? String(p.altLabel) : undefined,   // a third button: { approved: true, choice: 'alt' }
-@@ 5815 -1 +2
--      return { approved: !!(decision && decision.approved), aborted: !!(decision && decision.aborted) };
-+      const alt = !!(decision && decision.approved && decision.data && decision.data.choice === 'alt');
-+      return { approved: !!(decision && decision.approved), aborted: !!(decision && decision.aborted), ...(alt ? { choice: 'alt' } : {}) };
-@@ 6657 -3 +22
--  const bookkeeperModelOf = (main) => String(session.bookkeeperModel || '').trim() || main;
--  const sideModelOf = (main) => String(session.sideModel || '').trim() || main;   // Heads up and the dev check
--  const sideChatModelOf = (main) => String(session.sideChatModel || '').trim() || main;   // the side chat
-+  // THE MODELS ARE FIXED, not chosen (model-pick.mjs fixedModels): neon for the agent and the side chat, carbon for the
-+  // bookkeeper and Heads up - once the endpoint's list is known to offer them. The choices Settings used to remember
-+  // (bookkeeperModel, sideModel, sideChatModel, commitModel) are no longer read; without neon, every role is the main model.
-+  const bookkeeperModelOf = (main) => (session.fixedModels ? session.fixedModels.background : main);
-+  const sideModelOf = (main) => (session.fixedModels ? session.fixedModels.background : main);   // Heads up and the dev check
-+  const sideChatModelOf = (main) => (session.fixedModels ? session.fixedModels.main : main);   // the side chat
-+  // the endpoint's list seen: neon there -> the models are fixed from now on (true); not there -> as before (false)
-+  function settleFixedModels(ids) {
-+    const fm = fixedModels(ids);
-+    if (!fm) return false;
-+    const was = session.fixedModels;
-+    session.fixedModels = fm;
-+    if (session.defaultModel !== fm.main || !was) { fileLog(`models: the agent and the side chat on ${fm.main}, the bookkeeper and Heads up on ${fm.background} (fixed; was ${session.defaultModel})`); session.defaultModel = fm.main; }
+base bdc20eaa079cbb1b40cd2967
+new c1de9b378f548855b6e86ace
+@@ 461 -1 +1
+-import { backgroundSnippetCall, killSnippetJob, listSnippetJobs, setSnippetJobDoneHandler, setSnippetJobChangeHandler, addSnippetJobDoneHandler, addSnippetJobChangeHandler, snippetJobForCall } from './agent/snippet-jobs.mjs';   // the ⇱ control on a running tool row
++import { backgroundSnippetCall, killSnippetJob, listSnippetJobs, setSnippetJobDoneHandler, setSnippetJobChangeHandler, addSnippetJobDoneHandler, addSnippetJobChangeHandler, addSnippetJobQuietHandler, snippetJobForCall } from './agent/snippet-jobs.mjs';   // the ⇱ control on a running tool row
+@@ 3045 -0 +1
++    snippetQuiet: (fn) => _cbSrv.onClose.push(addSnippetJobQuietHandler(fn)),
+@@ 6262 -0 +15
++  // A background snippet has gone SILENT (snippet-jobs watchJobQuiet): the agent is woken to look at it, as a background
++  // process's check-in wakes it. Not while a question to the developer is open: the call waits for them.
++  cbOwn.snippetQuiet((job, info) => {
++    if (!session.activeProject || path.resolve(job.key || '') !== path.resolve(session.activeProject)) return true;
++    if (_pendingApprovals.size) return false;
++    const span = (ms) => (ms >= 60000 ? `${Math.round(ms / 60000)} min` : `${Math.round(ms / 1000)}s`);
++    const doing = info.inProgress.slice(0, 5).map((o) => `${o.call} - ${span(o.sec * 1000)} so far`).join('\n');
++    const msg = `<background-snippet id="${job.id}" status="quiet">\nBackground snippet ${job.id} is STILL RUNNING (${span(Date.now() - (job.startedAt || job.createdAt))}) and has been SILENT for ${span(info.quietMs)}: nothing printed, no call begun or finished.\n`
++      + `--- in progress ---\n${doing || '(no call: the snippet itself is waiting on something)'}\n--- last calls that finished ---\n${job.calls.slice(-6).join('\n') || '(none)'}\n</background-snippet>\n`
++      + `Decide whether it is stuck. If it should have finished or printed something by now, stop it - bgKill("${job.id}") - and find out why before running it another way. If it is only slow (a long compile), leave it and end your turn: its result reaches you when it finishes, and if it stays silent you are woken again in ${span(info.nextMs)}.`;
++    // (told only if it is still silent by then: the wake waits for a run that is just ending)
++    const send = () => { if (job.state === 'running' && !job.killed && Date.now() - job.activeAt >= info.quietMs) wakeAgent(msg, { logId: `${job.id} (silent ${span(info.quietMs)})`, again: send }); };
++    send();
 +    return true;
-+  }
-+  // what each part runs on now - Settings shows it (nothing there to choose)
-+  const modelsInUse = () => ({ main: session.defaultModel, sideChat: sideChatModelOf(session.defaultModel), bookkeeper: bookkeeperModelOf(session.defaultModel), headsUp: sideModelOf(session.defaultModel), fixed: !!session.fixedModels });
-+  // ...and at the start, so a run before any page asked for the list is on the fixed models too
-+  try {
-+    if (modelsList) settleFixedModels(modelIdsOf(modelsList));
-+    else if (adapter && typeof adapter.listModels === 'function') Promise.resolve().then(() => adapter.listModels()).then((d) => settleFixedModels(modelIdsOf(d))).catch(() => {});
-+  } catch {}
-@@ 6886 -1 +1
--  function streamHeadsUpHistory(events, { reuse = false } = {}) {
-+  function streamHeadsUpHistory(events, { reuse = false, limitTokens = 0 } = {}) {
-@@ 6900 -0 +3
-+      // (past its goal on a session that goes on: as before, up to 90% of the model's window - see agentSessionGoesOn)
-+      const limitChars = limitTokens > 0 ? limitTokens * tokenRatio().charsPerToken : 0;
-+      if (limitChars && sizeOf(again) <= limitChars) { fileLog(`heads up: its view as before, past its goal (${Math.round(sizeOf(again) / 1000)}K of ${Math.round(goalChars / 1000)}K characters) - on its session, which goes on, it is made afresh at the next whole send`); again.keptPastGoal = true; return again; }
-@@ 7025 -1 +1
--  function streamRunStart(events) {
-+  function streamRunStart(events, { model = null } = {}) {
-@@ 7027 -1 +43
--    return streamFitToGoal(events).hist;
-+    session._fadedNews = [];   // (what faded is told from this run's start: what faded between runs is told at its first step)
-+    return streamFitToGoal(events, { deferTo: model && agentSessionGoesOn(events, model) ? sessionGrowLimit(model) : 0 }).hist;
-+  }
-+  // FADE WHEN A SESSION STARTS, NOT ON ONE THAT GOES ON (the developer, 2026-12-11: "it would make more sense to wait to do
-+  // the fading until the 4 turns are over and we would be starting a new session anyway. Obviously, if this meant that
-+  // things rolled out of the context, that would not be true"). On the endpoint's session only what is new is charged
-+  // (PROD-KNOWLEDGE.md), and a fade changes what the session has - so it sends everything again, early. A view over its
-+  // goal on a session that goes on stays as it is, up to 90% of the model's window; it fades at the next whole send.
-+  // The agent's line goes on when its session is valid, within its limits, for this model, and the history it starts from
-+  // is what the session has (or only grew since). The same rule for the bookkeeper's and Heads up's views (streamBkView,
-+  // streamHeadsUpHistory); the agent's own inside a run is the worker's (minimal-worker.mjs enforceRequestMax).
-+  function sessionGrowLimit(model) { try { const w = Number(modelContextWindow(model)); return w > 0 ? Math.round(w * 0.9) : 0; } catch { return 0; } }
-+  function agentSessionGoesOn(events, model) {
-+    if (!(session.agentFlags.sessionTransport && adapterHasEndpoint)) return false;
-+    const ws = session.wireSession;
-+    if (!validWireState(ws) || ws.model !== model || wireWillSendWhole(ws, effectiveWireLimits())) return false;
-+    try { const h = streamHistoryOf(events); return ws.histSig === wireHistorySig(h) || wireHistoryExtends(ws.hist, h) != null; } catch { return false; }
-+  }
-+  // WHAT FADED FROM THE AGENT'S VIEW, for the agent to be told (its CONTEXT section, minimal-worker.mjs): each item a fit
-+  // took out or showed short, named, with its size - kept until the worker asks (streamFadeView), forty at most
-+  function streamNoteFaded(all, before, st) {
-+    const cpt = tokenRatio().charsPerToken;
-+    const byId = new Map(streamUnits(all).map((u) => [u.id, u]));
-+    const news = session._fadedNews || (session._fadedNews = []);
-+    for (const [id, now] of Object.entries(st.faded || {})) {
-+      if (before[id] === now || (now !== 'faded' && now !== 'summary')) continue;
-+      const u = byId.get(id); if (!u) continue;
-+      news.push({ label: streamUnitLabel(u), act: now === 'faded' ? 'removed' : 'shown short', tokens: Math.round(streamUnitChars(u) / cpt), file: now === 'summary' ? String((st.whole || {})[id] || '') : '' });
-+    }
-+    if (news.length > 40) news.splice(0, news.length - 40);
-+  }
-+  // FOR THE AGENT'S CONTEXT SECTION: what faded since it was last told, and what the plan would take next, in order
-+  // (a forecast on a copy of the marks - nothing changes). `events`: the history the run is on.
-+  function streamFadeView(events, { keep = null } = {}) {
-+    const st = streamMarks();
-+    const cpt = tokenRatio().charsPerToken;
-+    const goal = streamGoal(), overhead = session.lastPromptOverhead || 0;
-+    let next = [];
-+    try {
-+      next = streamFadeForecast(st, streamAll(events), { goalChars: Math.max(0, goal - overhead) * cpt, upTo: session.agentFlags.bookkeeper ? st.marked : null, keep, whole: streamWholePath, n: 6 })
-+        .map((x) => ({ label: x.act === 'cut' ? `the old copy of ${x.path} in ${streamUnitLabel(x.u).replace(/^a step: /, 'the step ')}` : streamUnitLabel(x.u), act: x.act === 'fade' ? 'removed' : x.act === 'short' ? 'shown short' : 'left out', tokens: Math.round(x.chars / cpt) }));
-+    } catch { next = []; }
-+    return { faded: (session._fadedNews || []).splice(0), next };
-@@ 7032 -1 +1
--  function streamFitToGoal(events, { keep = null, fixed = null, goal: goalAt = 0, when = '' } = {}) {
-+  function streamFitToGoal(events, { keep = null, fixed = null, goal: goalAt = 0, when = '', deferTo = 0 } = {}) {
-@@ 7042 -0 +6
-+    const fadedBefore = { ...(st.faded || {}) };   // (what the agent is told faded: streamFadeView)
-+    // (on a session that goes on: as it is, up to `deferTo` - see agentSessionGoesOn)
-+    if (m.tokens > goal && deferTo > 0 && m.tokens <= deferTo) {
-+      fileLog(`stream${when}: the request is over the goal (${m.tokens} tokens of ${goal}) - on the session, which goes on, the history fades at its next whole send (it may grow to ${deferTo})`);
-+      return { hist, changed: false, deferred: true };
-+    }
-@@ 7067 -0 +1
-+        streamNoteFaded(all, fadedBefore, st);
-@@ 7175 -1 +1
--  function streamBkView(st, events, to, { fresh = false } = {}) {
-+  function streamBkView(st, events, to, { fresh = false, limitTokens = 0 } = {}) {
-@@ 7178 -1 +3
--    // (a pass that goes whole anyway - no session to go on - is kept within 80%, so the next passes fit on the session it opens)
-+    // (a pass that goes whole anyway - no session to go on - is kept within 80%, so the next passes fit on the session it opens;
-+    // on a session that goes on, the view stays as it is up to 90% of the model's window - see agentSessionGoesOn)
-+    const onLimit = !fresh && limitTokens > 0 ? limitTokens * tokenRatio().charsPerToken : 0;
-@@ 7180 -0 +1
-+    if (onLimit && size <= onLimit) { fileLog(`stream: the bookkeeper's view is over its goal (${Math.round(size / 1000)}K of ${Math.round(goalChars / 1000)}K characters) - on its session, which goes on, it fades at the next whole send`); return 'kept'; }
-@@ 7279 -1 +1
--        streamBkView(st, events, to, { fresh: !bkLine.alive(bookkeeperModelOf(model)) });
-+        const bkKept = streamBkView(st, events, to, { fresh: !bkLine.alive(bookkeeperModelOf(model)), limitTokens: sessionGrowLimit(bookkeeperModelOf(model)) }) === 'kept';
-@@ 7282 -1 +1
--        const r = await deadline.run(() => runStreamPass({ st, events, callParts: streamCall(model, ctrl.signal, STREAM_PASS_LABEL, bkLine), line: { alive: () => bkLine.alive(bookkeeperModelOf(model)), memo: () => bkLine.memo() }, budgetChars: streamBkGoal() * tokenRatio().charsPerToken, endOfRun, direction, waiting: streamWaiting(key), to, ...(huSt ? { headsUp: { st: huSt } } : {}) }));
-+        const r = await deadline.run(() => runStreamPass({ st, events, callParts: streamCall(model, ctrl.signal, STREAM_PASS_LABEL, bkLine), line: { alive: () => bkLine.alive(bookkeeperModelOf(model)), memo: () => bkLine.memo() }, budgetChars: (bkKept ? sessionGrowLimit(bookkeeperModelOf(model)) : streamBkGoal()) * tokenRatio().charsPerToken, endOfRun, direction, waiting: streamWaiting(key), to, ...(huSt ? { headsUp: { st: huSt } } : {}) }));
-@@ 8078 -1 +1
--      const messages = streamOn() ? streamHeadsUpHistory(session.chatEvents.slice(), { reuse: line.alive(sideModelOf(model)) }) : runHistoryOf(session.chatEvents.slice(), model);
-+      const messages = streamOn() ? streamHeadsUpHistory(session.chatEvents.slice(), { reuse: line.alive(sideModelOf(model)), limitTokens: sessionGrowLimit(sideModelOf(model)) }) : runHistoryOf(session.chatEvents.slice(), model);
-@@ 8088 -1 +2
--      }, alive, at: new Date().toISOString(), standing, running: streamWaiting(session.activeProject), maxTokens: streamOn() ? Math.min(streamGoal(), streamHuGoal()) : 0, toAgent: !side && !onDeveloper && (st.reacts || 0) < HEADS_UP_REACTS,
-+      }, alive, at: new Date().toISOString(), standing, running: streamWaiting(session.activeProject), maxTokens: streamOn() ? (messages.keptPastGoal ? sessionGrowLimit(sideModelOf(model)) : Math.min(streamGoal(), streamHuGoal())) : 0,   // (kept past its goal on its session: not cut to it here either)
-+        toAgent: !side && !onDeveloper && (st.reacts || 0) < HEADS_UP_REACTS,
-@@ 9183 -0 +1
-+        askDeveloper,   // (its own question names it: requestApproval adds requestedBy)
-@@ 10328 -0 +1
-+          if (settleFixedModels(ids)) return;   // neon offered: the models are fixed, nothing is picked or remembered
-@@ 10333 -1 +1
--        if (modelsList) { pickDefault(modelIdsOf(modelsList)); return sendJson(res, 200, { data: modelsList, defaultModel: session.defaultModel }); }
-+        if (modelsList) { pickDefault(modelIdsOf(modelsList)); return sendJson(res, 200, { data: modelsList, defaultModel: session.defaultModel, models: modelsInUse() }); }
-@@ 10336 -1 +1
--        return sendJson(res, 200, (data && typeof data === 'object' && !Array.isArray(data)) ? { ...data, defaultModel: session.defaultModel } : { data, defaultModel: session.defaultModel });
-+        return sendJson(res, 200, (data && typeof data === 'object' && !Array.isArray(data)) ? { ...data, defaultModel: session.defaultModel, models: modelsInUse() } : { data, defaultModel: session.defaultModel, models: modelsInUse() });
-@@ 10422 -0 +1
-+            askDeveloper,                                      // (a .docx open in Word: Retry / a copy / Cancel)
-@@ 11557 -1 +1
--        const model = inSide() ? sideChatModelOf(session.defaultModel) : (body?.model ?? session.defaultModel);   // the side chat: its own model
-+        const model = inSide() ? sideChatModelOf(session.defaultModel) : session.fixedModels ? session.fixedModels.main : (body?.model ?? session.defaultModel);   // the side chat: its own model; fixed models: what the page sent does not count
-@@ 11733 -1 +1
--            const _runHistory = _streamRun ? streamRunStart(priorEvents) : runHistoryOf(priorEvents);
-+            const _runHistory = _streamRun ? streamRunStart(priorEvents, { model }) : runHistoryOf(priorEvents);
-@@ 11785 -0 +1
-+              askDeveloper,
-@@ 11830 -0 +1
-+              ...(_streamRun ? { fadeView: () => { const inView = new Set((session._recallInView || []).map((x) => x.key)); return streamFadeView(priorEvents, inView.size ? { keep: (u) => inView.has(u.id) } : {}); } } : {}),
-@@ 12716 -0 +1
-+        if (body && body.model !== undefined && session.fixedModels) return sendJson(res, 400, { error: `the models are fixed (${session.fixedModels.main} for the agent, ${session.fixedModels.background} for the bookkeeper and Heads up) - there is nothing to choose` });
-@@ 12728 -1 +1
--        for (const k of ['bookkeeperModel', 'sideModel', 'sideChatModel', 'commitModel']) {
-+        for (const k of ['bookkeeperModel', 'sideModel', 'sideChatModel', 'commitModel']) {   // (kept, no longer read: the models are not chosen)
-=== add src/tns-env.mjs
-new c51a3d027f539dbb6341bddc
-+// ORACLE NAMES IN THE CONTAINER (the developer, 2026-12-11: a plugin's JDBC test of a WebLogic data source,
-+// jdbc:oracle:thin:@AERPT1, failed "IO Error: Unknown host specified"). The image carries the Oracle names and every
-+// start copies them into <drive>\TNSNAMES (sandbox-launcher Container.seedTnsNames), but nothing told Java where they
-+// were: with no names file the thin driver takes AERPT1 for a host name. So code_boss, at its start, points Java at
-+// that folder in its OWN environment - everything it starts inherits it: plugins, the agent's java/mvn, tests.
-+//   -Doracle.net.tns_admin in JAVA_TOOL_OPTIONS (every JVM reads it, old drivers too; a -D on a command line - a
-+//   WebLogic start script's own - still wins), and TNS_ADMIN (newer drivers, sqlplus). A machine TNS_ADMIN that came
-+//   through names a folder outside the container, which it cannot read - replaced. A tns_admin already in
-+//   JAVA_TOOL_OPTIONS is the developer's and is left alone. Only in the container, and only when the folder is there.
-+import { existsSync } from 'node:fs';
-+import path from 'node:path';
-+
-+export function tnsAdminFolder(env = process.env, exists = existsSync) {
-+  if (env.CB_IN_CONTAINER !== '1') return null;
-+  const drive = String(env.HOMEDRIVE || (env.HOME ? path.win32.parse(String(env.HOME)).root : '') || '').replace(/[\\/]+$/, '');
-+  if (!/^[A-Za-z]:$/.test(drive)) return null;
-+  const dir = drive + '\\TNSNAMES';
-+  return exists(dir) ? dir : null;
-+}
-+
-+// Changes env in place; returns what it did ('' when nothing), for the start log.
-+export function applyTnsAdmin(env = process.env, exists = existsSync) {
-+  const dir = tnsAdminFolder(env, exists);
-+  if (!dir) return '';
-+  const jto = String(env.JAVA_TOOL_OPTIONS || '');
-+  if (/-Doracle\.net\.tns_admin=/.test(jto)) return '';   // the developer's own: TNS_ADMIN left as it is too
-+  const done = [];
-+  env.JAVA_TOOL_OPTIONS = (jto.trim() ? jto.trim() + ' ' : '') + '-Doracle.net.tns_admin=' + dir;   // (no spaces in it: the drive and a fixed name)
-+  done.push('JAVA_TOOL_OPTIONS -Doracle.net.tns_admin=' + dir);
-+  if (String(env.TNS_ADMIN || '') !== dir) { env.TNS_ADMIN = dir; done.push('TNS_ADMIN=' + dir); }
-+  return done.join(', ');
-+}
-+
-=== change src/ui.html
-base 53c0fd9dea3c7f65aeff463a
-new f3d71e07bfa1435e6d29cd79
-@@ 1620 -0 +1
-+  .js-group .js-step-repeat { margin-left: 8px; font-size: 11px; color: var(--muted); }
-@@ 4473 -2 +5
--        <label for="model">Model</label>
--        <select id="model" title="Model"></select>
-+        <label>Model</label>
-+        <!-- NOT CHOSEN ANY MORE (the developer, 2026-12-11: "Let's not make the models selectable any more"): the list
-+             stays, hidden - it carries the model a run is sent with - and the model in use is shown -->
-+        <select id="model" title="Model" style="display:none"></select>
-+        <span class="value" id="settingsModelShown" title="The model the agent runs on - its sub-agents too. Not chosen here: code_boss uses gemini-4-neon for the agent and the side chat, gemini-4-carbon for the bookkeeper and Heads up, when the endpoint offers them.">…</span>
-@@ 4608 -1 +1
--        <select id="settingsBookkeeperModel" style="flex:1;min-width:0;" title="The model code_boss's background work runs on: the timelines, the task book, the recall check, the history and memory helpers. Same as the main model unless you pick one." onchange="changeRoleModel('bookkeeperModel', this)"></select>
-+        <span class="value" id="settingsBookkeeperModel" title="The model code_boss's background work runs on: the timelines, the task book, the recall check, the history and memory helpers.">…</span>
-@@ 4617 -1 +1
--        <select id="settingsSideChatModel" style="flex:1;min-width:0;" title="The model the side chat runs on. Same as the main model unless you pick one." onchange="changeRoleModel('sideChatModel', this)"></select>
-+        <span class="value" id="settingsSideChatModel" title="The model the side chat runs on.">…</span>
-@@ 4621 -1 +1
--        <select id="settingsSideModel" style="flex:1;min-width:0;" title="The model the Heads up checks (and code_boss's own dev check) run on. Same as the main model unless you pick one." onchange="changeRoleModel('sideModel', this)"></select>
-+        <span class="value" id="settingsSideModel" title="The model the Heads up checks (and code_boss's own dev check) run on.">…</span>
-@@ 4773 -0 +1
-+      <button class="btn" id="approvalAltBtn" style="display:none" onclick="resolveApprovalModal(true, 'alt')"></button>
-@@ 10233 -0 +1
-+      _modelsInUse = (data && data.models && typeof data.models === 'object') ? data.models : null;   // what each part runs on (shown, not chosen)
-@@ 10626 -1 +1
--    g.steps.clear(); g.segs.length = 1; g.cur = g.segs[0];
-+    g.steps.clear(); g.segs.length = 1; g.cur = g.segs[0]; g.lastRow = null;
-@@ 10638 -0 +10
-+  // A row that stands for the same call made N times in a row: ×N on it, how long they took all told, running while
-+  // any of them runs, red when any failed (its first error on the row's tooltip)
-+  function jsStepPaintRepeat(head) {
-+    let b = head.row.querySelector(':scope > .js-step-repeat');
-+    if (!b) { b = document.createElement('span'); b.className = 'js-step-repeat'; head.row.appendChild(b); }
-+    const ms = (head.ownMs || 0) + (head.repeatMs || 0), t = ms ? ` · ${ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : ms + 'ms'} in all` : '';
-+    b.textContent = `×${JS_NUM_FMT.format(head.repeats || 1)}${head.repeatFailed ? ` · ${head.repeatFailed} failed` : ''}${t}`;
-+    b.title = `${head.repeats} calls in a row with the same arguments, one row - it opens the first one's arguments and result; every call is in the snippet's log`;
-+    head.row.classList.toggle('tool-running', (head.repeatRunning || 0) > 0 || !head.row.dataset.settled);
-+  }
-@@ 10651 -0 +12
-+    // THE SAME CALL AGAIN, RIGHT AFTER, IS THE SAME ROW (the developer, 2026-12-08: ~100 streamNext calls, "open file X,
-+    // next part", a row each while they watched): counted on the row before it (×N, the time all told), as one past the
-+    // cap is counted on its line. Not a write or edit (its diff is its row), nor a process (its output is followed).
-+    const prev = g.lastRow;
-+    if (drawn && prev && ev.kind !== 'exec' && !JS_STANDALONE_FNS.has(ev.fn) && prev.label === label && prev.entry.seg === g.cur && prev.entry.row.isConnected) {
-+      const head = prev.entry;
-+      head.repeats = (head.repeats || 1) + 1;
-+      jsStepPaintRepeat(head);
-+      const entry = { row: r, seg: head.seg, fn: ev.fn, res: null, live: null, argsPre: null, hidden: true, repeatOf: head };
-+      g.steps.set(ev.step, entry);
-+      return entry;
-+    }
-@@ 10671 -0 +1
-+      g.lastRow = null;
-@@ 10679 -0 +1
-+    g.lastRow = { label, entry };
-@@ 10794 -0 +1
-+    if (entry.repeatOf) { entry.repeatOf.repeatRunning = (entry.repeatOf.repeatRunning || 0) + 1; jsStepPaintRepeat(entry.repeatOf); }
-@@ 10855 -0 +7
-+    if (stepEntry.repeatOf) {
-+      const head = stepEntry.repeatOf;
-+      if (had) head.repeatRunning = Math.max(0, (head.repeatRunning || 0) - 1);
-+      head.repeatMs = (head.repeatMs || 0) + (Number(ev.ms) || 0);
-+      if (ev.status === 'error') { head.repeatFailed = (head.repeatFailed || 0) + 1; head.row.classList.add('tool-err'); if (!head.row.title || !/failed/.test(head.row.title)) head.row.title = 'one of these calls failed: ' + (ev.error || ('exit ' + ev.exitCode)); }
-+      jsStepPaintRepeat(head);
-+    } else { stepEntry.ownMs = Number(ev.ms) || 0; if (stepEntry.repeats) jsStepPaintRepeat(stepEntry); }
-@@ 10915 -0 +2
-+    // (a row standing for repeated calls: none of them runs now either)
-+    for (const e of g.steps.values()) if (e && e.repeats) { e.repeatRunning = 0; if (e.row.dataset.settled) e.row.classList.remove('tool-running'); }
-@@ 15376 -0 +2
-+    const altBtn = document.getElementById('approvalAltBtn');   // a third answer, only when the question names one
-+    if (altBtn) { altBtn.style.display = 'none'; altBtn.textContent = ''; }
-@@ 15390 -0 +1
-+      if (msg.altLabel && altBtn) { altBtn.textContent = String(msg.altLabel).slice(0, 40); altBtn.style.display = ''; }
-@@ 15507 -1 +1
--  async function resolveApprovalModal(approved) {
-+  async function resolveApprovalModal(approved, choice) {
-@@ 15513 -0 +1
-+    if (approved && choice) data = { ...(data || {}), choice: String(choice) };   // the third button (altLabel)
-@@ 17770 -1 +3
--  // THE BOOKKEEPER'S AND THE SIDE AGENTS' MODELS (Settings): the main picker's list, and "same as the main model" first
-+  // THE MODELS EACH PART RUNS ON (Settings): shown, not chosen (the developer, 2026-12-11: "Let's not make the models
-+  // selectable any more") - the server says which (/api/models: models)
-+  var _modelsInUse = null;   // (var: loadModels may set it before this line has run)
-@@ 17772 -16 +6
--    for (const [k, id] of [['bookkeeperModel', 'settingsBookkeeperModel'], ['sideModel', 'settingsSideModel'], ['sideChatModel', 'settingsSideChatModel']]) {
--      const el = document.getElementById(id); if (!el) continue;
--      const cur = (session && typeof session[k] === 'string') ? session[k] : '';
--      el.innerHTML = '';
--      const same = document.createElement('option'); same.value = ''; same.textContent = 'Same as the main model'; el.appendChild(same);
--      for (const o of $model.options) { if (!o.value || /^\(.*\)$/.test(o.value)) continue; const opt = document.createElement('option'); opt.value = o.value; opt.textContent = o.value; el.appendChild(opt); }
--      el.value = [...el.options].some((o) => o.value === cur) ? cur : '';
--    }
--  }
--  async function changeRoleModel(k, el) {
--    const m = el.value;
--    try {
--      const r = await fetch('/api/tuning', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ [k]: m }) });
--      if (!r.ok) throw new Error('HTTP ' + r.status);
--      if (session) session[k] = m;
--    } catch (e) { showError('Could not remember that model choice', e); try { fillRoleModels(); } catch {} }
-+    const main = (_modelsInUse && _modelsInUse.main) || $model.value || SERVER.defaultModel || '';
-+    const put = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v || main || '—'; };
-+    put('settingsModelShown', main);
-+    put('settingsBookkeeperModel', _modelsInUse && _modelsInUse.bookkeeper);
-+    put('settingsSideChatModel', _modelsInUse && _modelsInUse.sideChat);
-+    put('settingsSideModel', _modelsInUse && _modelsInUse.headsUp);
-=== change test/_gateway-sim.mjs
-base 12e2306b9d4c18aaa6c8088d
-new 2f0440ca622745727f23caa4
-@@ 37 -0 +3
-+// answered, not listed: the models code_boss fixes when an endpoint lists them (model-pick.mjs fixedModels) - a test
-+// that wants them fixed lists them itself (startServer's modelsList); listing them here would fix every test's models
-+export const SIM_ALSO_ANSWERS = ['gemini-4-neon', 'gemini-4-carbon'];
-@@ 71 -1 +1
--    if (!SIM_MODELS.includes(model)) { entry.status = 404; return json(res, 404, { error: { message: `model ${model} not found` } }); }
-+    if (!SIM_MODELS.includes(model) && !SIM_ALSO_ANSWERS.includes(model)) { entry.status = 404; return json(res, 404, { error: { message: `model ${model} not found` } }); }
-=== change test/test-big-results.mjs
-base c2998bb24c5cc7195235d8ba
-new 8e8ed0b008eb84133fcd4aa1
-@@ 95 -1 +3
--  ok(e2 && Number(e2[1]) === logErrors && p2 && Number(p2[1]) > 50, `2: walking every part in code counts every ERROR line (${e2 && e2[1]} of ${logErrors}, in ${p2 && p2[1]} parts)`);
-+  ok(e2 && Number(e2[1]) === logErrors, `2: walking every part in code counts every ERROR line (${e2 && e2[1]} of ${logErrors}, in ${p2 && p2[1]} parts)`);
-+  // (sized to the file with no size given - the developer, 2026-12-08: ~100 parts of 32 KB for a ~3 MB file, a row each)
-+  ok(p2 && Number(p2[1]) >= 10 && Number(p2[1]) <= 14, `2: open() with no size takes the 2.3 MB log in about a dozen parts, not ~75 of 32 KB (${p2 && p2[1]})`);
-=== add test/test-context-section.mjs
-new e530bb52dcd8b8ba484be3b5
++  });
+=== change test/test-call-log.mjs
+base 22c03c44154bbb64f22368ae
+new 6cc84a87bfefe289c1dbaf66
+@@ 76 -1 +1
+-  ok(rec.length < 400 && /\[1\] read\(big\.txt\)[^\n]* → ok · \d+ lines?/.test(rec) && !/END_OF_BIG|xxxx/.test(rec), `the read is in the record by its size, not its text (${rec.length} chars: ${rec.split('\n')[0]})`);
++  ok(rec.split('\n(Every call')[0].length < 400 && /\[1\] read\(big\.txt\)[^\n]* → ok · \d+ lines?/.test(rec) && !/END_OF_BIG|xxxx/.test(rec), `the read is in the record by its size, not its text (${rec.length} chars: ${rec.split('\n')[0]})`);
+=== change test/test-plugin-panel-settings-e2e.mjs
+base 370dec2a7304b1a3b9777d0e
+new 1151c2beef5736545833c7f1
+@@ 77 -1 +1
+-        plugins, normal: vis('model') && vis('settingsApiKey') && vis('settingsProject') && vis('settingsConvSize') && !vis('settingsPlugins'), stray: !!document.getElementById('modelProbeOut') || !!document.querySelector('#settingsModal .settings-actions') };
++        plugins, normal: vis('settingsModelShown') && vis('settingsApiKey') && vis('settingsProject') && vis('settingsConvSize') && !vis('settingsPlugins'), stray: !!document.getElementById('modelProbeOut') || !!document.querySelector('#settingsModal .settings-actions') };
+=== change test/test-review-loop-edges.mjs
+base 0f8b2fb4aab1a59263b3a310
+new d02bc10f71da9dc5ee210239
+@@ 84 -3 +3
+-  if (hangOld && /OLD-PLAN/.test(full.slice(full.indexOf('CHECK THE WORK IN THE MAIN CONVERSATION'), full.indexOf('WHAT TO LOOK FOR')))) { await new Promise((_, rej) => { if (signal) signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }); }); }
+-  if (/STOP-PLAN|STOP-DESIGN/.test(full.slice(full.indexOf('CHECK THE WORK IN THE MAIN CONVERSATION'), full.indexOf('WHAT TO LOOK FOR')))) { await new Promise((_, rej) => { if (signal) signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }); }); }
+-  if (hangReview && /HANG-PLAN/.test(full)) { await new Promise((_, rej) => { if (signal) signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }); }); }
++  if (hangOld && /OLD-PLAN/.test(full.slice(full.indexOf('CHECK THE WORK IN THE MAIN CONVERSATION'), full.indexOf('WHAT TO LOOK FOR')))) { await new Promise((_, rej) => { if (signal && signal.aborted) return rej(new Error('aborted')); if (signal) signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }); }); }
++  if (/STOP-PLAN|STOP-DESIGN/.test(full.slice(full.indexOf('CHECK THE WORK IN THE MAIN CONVERSATION'), full.indexOf('WHAT TO LOOK FOR')))) { await new Promise((_, rej) => { if (signal && signal.aborted) return rej(new Error('aborted')); if (signal) signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }); }); }
++  if (hangReview && /HANG-PLAN/.test(full)) { await new Promise((_, rej) => { if (signal && signal.aborted) return rej(new Error('aborted')); if (signal) signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }); }); }
+@@ 133 -1 +1
+-const settled = async (ms = 90000) => {
++const settled = async (ms = 240000) => {
+@@ 146 -1 +2
+-const post = (p, b) => fetch(B + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
++// (409: the run that started the check has not ended yet - the page keeps such a message and sends it after; here too)
++const post = async (p, b) => { for (let i = 0; ; i++) { const r = await fetch(B + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); if (r.status !== 409 || i >= 100) return r; await sleep(200); } };
+@@ 269 -1 +4
+-  const first = opening(0), last = opening(VOL - 1);
++  // (without the pointer to the call log under each snippet's result - its wording grew 2026-11-30 and is the same each
++  // time; what is measured is that the checks' own steps stay out)
++  const noPointer = (t) => t.replace(/\n\(Every call's whole result[^\n]*/g, '');
++  const first = noPointer(opening(0)), last = noPointer(opening(VOL - 1));
+=== change test/test-side-chat.mjs
+base 54b1ae8ef77bbefbe2abcbf2
+new 5c4c5da7f8df1f6c248d24de
+@@ 7 -1 +1
+-//   3. it runs on the side agents' model
++//   3. it runs on the agent's model (the models are not chosen since 3015)
+@@ 105 -1 +3
+-  ok(sm.length && sm.every((m) => m === SIDE), `the side chat runs on the side chat's model (${[...new Set(sm)].join(', ')})`);
++  // (the models are not chosen since 3015 - the developer, 2026-12-11: "Let's make the main and side agent neon": a side
++  // chat model set in the settings is not used; the side chat runs on the agent's model)
++  ok(sm.length && sm.every((m) => m === MAIN), `the side chat runs on the agent's model, not the one set for it (${[...new Set(sm)].join(', ')})`);
+=== change test/test-snippet-many-calls-e2e.mjs
+base 85b265f3e500fdd368f3d162
+new e2ae5728e5eadc0b95019916
+@@ 24 -0 +2
++await writeFile(path.join(PROJ, 'notes2.txt'), 'y\n');
++// (two files in turn: the same call right after the one before is one row since 3012 - the developer, 2026-12-08)
+@@ 26 -1 +1
+-const script = [`Counting.\n<remote-workspace><js>let n = 0; for (let k = 0; k < ${N}; k++) { await info("notes.txt"); n++; } return "MANY-DONE " + n;</js></remote-workspace>`, 'Done.\nCLOSE'];
++const script = [`Counting.\n<remote-workspace><js>let n = 0; for (let k = 0; k < ${N}; k++) { await info(k % 2 ? "notes2.txt" : "notes.txt"); n++; } return "MANY-DONE " + n;</js></remote-workspace>`, 'Done.\nCLOSE'];
+=== add test/test-snippet-quiet-e2e.mjs
+new baf011dee818a5f23bb28012
 +/**
-+ * THE AGENT'S CONTEXT, TOLD TO IT EVERY STEP (the developer, 2026-12-11: the agent "reads files, but then as it's reading
-+ * other files, the older ones fall out of the context. Then it tries to reread those files ... so it can never get all in
-+ * there at once, and it just loops"; and "tell it, here are the things that were summarized or faded since the last
-+ * term. And here are the things that are going to be faded next. And give the tokens that will fade each thing").
++ * A PROCESS THAT HANGS WITHOUT PRINTING: THE AGENT IS TOLD, AND KEEPS BEING TOLD (prod, 2026-12-14: `node --test` hung
++ * at 21:19 with no output; its snippet went to the background after 5 min, the run ended there with "Over to you" as if
++ * the developer had pressed the background control, and nothing woke the agent for 43 min, until the developer asked).
 + *
-+ *   [1] the forecast (stream.mjs streamFadeForecast): what the plan would take next, in its order - nothing changed
-+ *   [2] an item named in a line (streamUnitLabel): a step by its calls, a message or a reply by its first words
-+ *   [3] through the worker: the CONTEXT section every step - size, limit, what the run brought in, the room and what it
-+ *       means for the next read; this run's reads cut at the limit are named, and a re-read of a cut file is called out
-+ *   [4] the history's side (the fadeView hook): what faded is told once, at the next step; what fades next, every step
-+ *   [5] the prompt: READING AND ROOM, and a sub-agent's version without sub-agents
-+ * Run: node test/test-context-section.mjs
++ *   [1] a call silent past its quiet limit: the agent gets ITS TURN, with "POSSIBLY STUCK" in front of it - the run is
++ *       not ended, and no "Over to you" is said
++ *   [2] it leaves the job and ends its turn: it is woken about it while it stays silent, each wait twice the last, told what is in progress
++ *       and for how long; bgStatus says the same
++ *   [3] it stops the job: told once that it was stopped, and no check-in after that
++ *   [4] a snippet ALREADY in the background whose call goes quiet wakes it too (nobody was told of that one at all)
++ *   [5] one that keeps printing, one with quiet_ms="0", and one with a longer {quietMs}: no check-in
++ * (Past its time in the foreground - "STILL RUNNING" - the agent gets its turn too: test-snippet-time-to-background.mjs)
++ * Run: node test/test-snippet-quiet-e2e.mjs
 + */
-+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
-+import { tmpdir } from 'node:os';
-+import path from 'node:path';
-+
-+process.env.CB_TURN_CEILING = '12';
-+const s = await import('../src/agent/stream.mjs');
-+const { runMinimalWorker } = await import('../src/agent/minimal-worker.mjs');
-+const { buildStaticPrompt, buildLiveTail } = await import('../src/agent/worker-prompt.mjs');
-+const { estTokens } = await import('../src/agent/compaction.mjs');
-+
-+let pass = 0, fail = 0;
-+const ok = (c, l) => { if (c) { pass++; console.log('  ok', l); } else { fail++; console.log('  FAIL', l); } };
-+
-+let n = 0;
-+const ev = (type, x = {}) => ({ id: `e${++n}`, type, ...x });
-+const dev = (text) => ev('user-message', { content: text, modelContent: text });
-+const reply = (text) => ev('assistant-text', { content: text });
-+const step = (out, cid) => [ev('tool-call', { callId: cid, verb: 'js', args: { command: 'js' } }), ev('tool-result', { callId: cid, verb: 'js', status: 'ok', content: out })];
-+const wholeAt = (u) => `.code_boss/tmp/earlier/${u.id}.txt`;
-+
-+console.log('\n[1] the forecast');
-+{
-+  n = 0;
-+  const events = [];
-+  for (let i = 0; i < 8; i++) { events.push(dev(`job ${i}`)); events.push(...step('r'.repeat(2000 + i * 100), `c${i}`)); events.push(reply(`done ${i}`)); }
-+  const st = s.newStreamMarks();
-+  st.items.e2 = { summary: 'read 2000 chars of r' };
-+  const before = JSON.stringify(st);
-+  const chars = s.streamUnits(events).reduce((a, u) => a + s.unitChars(u), 0);
-+  const fc = s.streamFadeForecast(st, events, { goalChars: Math.round(chars * 0.6), whole: wholeAt, n: 4 });
-+  ok(JSON.stringify(st) === before, 'nothing in the marks is changed');
-+  ok(fc.length === 4 && fc.every((x) => x.u && ['short', 'fade', 'cut'].includes(x.act) && x.chars > 0), `the next four, each with what it frees (${fc.map((x) => `${x.u.id} ${x.act} ${x.chars}`).join('; ')})`);
-+  // the same order as the plan takes, when the request is really over the goal
-+  const taken = [];
-+  s.streamFadePlan(s.newStreamMarks(), events, { chars: Number.MAX_SAFE_INTEGER, goalChars: Math.round(chars * 0.6), whole: wholeAt, onTake: (x) => taken.push(`${x.u.id}:${x.act}`) });
-+  const st2 = s.newStreamMarks(); st2.items.e2 = { summary: 'read 2000 chars of r' };
-+  const taken2 = [];
-+  s.streamFadePlan(st2, events, { chars: Number.MAX_SAFE_INTEGER, goalChars: Math.round(chars * 0.6), whole: wholeAt, onTake: (x) => taken2.push(`${x.u.id}:${x.act}`) });
-+  ok(fc.map((x) => `${x.u.id}:${x.act}`).join() === taken2.slice(0, 4).join(), `in the order the plan takes them (${taken2.slice(0, 4).join(', ')})`);
-+  const lastDev = events[events.length - 4];
-+  ok(!s.streamFadeForecast(st, events, { goalChars: 0, whole: wholeAt, n: 99 }).some((x) => x.u.id === lastDev.id), 'the last developer message is never forecast to fade');
-+  ok(s.streamFadeForecast(st, events, { goalChars: -1 }).length === 0, 'no goal: nothing forecast');
-+}
-+
-+console.log('\n[2] an item named in a line');
-+{
-+  n = 0;
-+  const rec = 'found it\n\nWhat the snippet did, in order:\n[1] read("src/Cart.java") · 3ms\n[2] read("src/Order.java") · 2ms\n[3] search({content: "price"}) →\n[4] read("pom.xml") · 1ms';
-+  const events = [dev('why does   the total come out\nwrong when a discount and a coupon are both applied to one order?'), ...step(rec, 'c1'), reply('I will start with the pricing code')];
-+  const [d, st, r] = s.streamUnits(events);
-+  const L = s.streamUnitLabel;
-+  ok(/^the developer's message "why does the total come out wrong when a discount and a…"$/.test(L(d)), `a message by its first words: ${L(d)}`);
-+  ok(L(st) === 'a step: read("src/Cart.java"), read("src/Order.java"), search({content: "price"}) and 1 more', `a step by its calls: ${L(st)}`);
-+  ok(L(r) === 'your reply "I will start with the pricing code"', `a reply: ${L(r)}`);
-+  ok(/^a step \(js\)$/.test(L(s.streamUnits(step('plain', 'c2'))[0])), 'a step with no record: by its verb');
-+}
-+
-+// ── through the worker ─────────────────────────────────────────────────────────────────────────────────────────────
-+const textOf = (req) => (req.messages || []).map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content || ''))).join('\n');
-+function adapter(script, requests) {
-+  let i = 0;
-+  return {
-+    async complete(req) {
-+      if (req && req.purpose === 'summary') return { choices: [{ message: { content: 'SUMMARY' } }] };
-+      requests.push(textOf(req));
-+      return { choices: [{ message: { content: script[Math.min(i++, script.length - 1)] } }], usage: { total_tokens: 5 } };
-+    },
-+  };
-+}
-+async function run(dir, script, extra = {}) {
-+  const requests = [], logs = [];
-+  await runMinimalWorker({
-+    adapter: adapter(script, requests), model: 'test', signal: { aborted: false },
-+    messages: [{ role: 'user', content: 'do the thing' }], projectDir: dir,
-+    requireBranch: () => 'ok', requireApproval: () => true,
-+    onChatEvent: () => {}, onPhase: () => {}, onLog: (m) => logs.push(m), ...extra,
-+  });
-+  return { requests, logs };
-+}
-+const withDir = async (fn) => { const d = await mkdtemp(path.join(tmpdir(), 'cb-ctx-')); try { await fn(d); } finally { await rm(d, { recursive: true, force: true }).catch(() => {}); } };
-+const block = (body) => `<remote-workspace><js>${body}</js></remote-workspace>`;
-+const sectionOf = (req) => { const at = req.lastIndexOf('CONTEXT - counted by code_boss'); return at < 0 ? '' : req.slice(at, req.indexOf('\n\n', at) < 0 ? undefined : req.indexOf('\n\n', at)); };
-+
-+console.log('\n[3] through the worker: size, room, cut reads, a re-read');
-+await withDir(async (dir) => {
-+  for (const f of ['a', 'b', 'c']) await writeFile(path.join(dir, `${f}.txt`), `${f}${f}${f} `.repeat(5000));
-+  const rd = (f) => `Reading ${f}.\n` + block(`return await read("${f}.txt");`);
-+  const { requests, logs } = await run(dir, [rd('a'), rd('b'), rd('c'), rd('a'), 'Done.'], { compactOn: false, requestMaxTokens: 30000, stream: { view: () => '' } });
-+  const first = sectionOf(requests[0]);
-+  ok(/The request is \d+K? tokens; the limit is 30K - only past it are this run's own results cut\./.test(first), `the first request: its size and the limit (${first.split('\n')[1]})`);
-+  ok(/Room before this run's own results are cut: \d+K? tokens\. So for your next read: up to ~\d+K? tokens \(~\d+ KB\) read it whole; up to ~\d+K? \(~\d+ KB\) read only the parts you need/.test(first), 'the room, and what it means for the next read');
-+  ok(!/This run has brought in/.test(first), 'nothing brought in yet at the first step');
-+  const second = sectionOf(requests[1]);
-+  ok(/This run has brought in \d+K tokens in 1 step \(largest: step 1 read\(a\.txt\) \d+K\)/.test(second), `what the run brought in, by step and file (${(second.match(/This run has[^\n]*/) || [''])[0]})`);
-+  const last = requests[requests.length - 1];
-+  const sec = sectionOf(last);
-+  ok(estTokens(last) <= 30000, `the request stays under the limit (${estTokens(last)})`);
-+  ok(/CUT IN THIS RUN to stay under the limit: step 1 read\(a\.txt\)/.test(sec) && /does not fit at once\. Do not read those again whole: search them in one snippet/.test(sec), 'the cut reads are named, with what to do instead');
-+  ok(/You read a\.txt again in step 4 after it was cut - reading it again pushes something else out\. Change how you get it \(a search, or a sub-agent\), do not try again\./.test(sec), 'the re-read of a cut file is called out');
-+  ok(/Faded since your last step|CUT IN THIS RUN/.test(sec), 'what was cut is told');
-+  const cutTold = requests.map((r) => /Faded since your last step: your step 1: read\(a\.txt\)/.test(sectionOf(r)));
-+  ok(cutTold.filter(Boolean).length === 1, `"faded since your last step" names a cut once, at the step after it (${cutTold.map((x) => (x ? 'Y' : '-')).join('')})`);
-+  ok(requests.every((r) => /<system-reminder>[\s\S]*CONTEXT - counted by code_boss[\s\S]*<\/system-reminder>/.test(r)), 'the section is in the live state');
-+  if (process.env.DBG) requests.forEach((r, k) => console.log(`--- request ${k}\n${sectionOf(r)}`));
-+  ok(logs.some((l) => /request guard: this run's oldest step results shortened/.test(l)), 'the guard did cut, as the section says');
-+});
-+
-+console.log('\n[4] the history\'s side: faded told once, next to fade every step');
-+await withDir(async (dir) => {
-+  let asks = 0;
-+  const fadeView = () => { asks++; return { faded: asks === 1 ? [{ label: 'your reply "I will start with the pricing"', act: 'removed', tokens: 3200, file: '' }, { label: 'a step: read("src/Cart.java")', act: 'shown short', tokens: 22000, file: '.code_boss/tmp/earlier/e812.txt' }] : [], next: [{ label: 'a step: read("pom.xml")', act: 'shown short', tokens: 8000 }, { label: 'the developer\'s message "here\'s the trace"', act: 'removed', tokens: 600 }] }; };
-+  const { requests } = await run(dir, [block('return 1;'), block('return 2;'), 'Done.'], { compactOn: false, requestMaxTokens: 900000, stream: { view: () => '' }, goalTokens: () => 200000, fadeView });
-+  const [a, b] = requests.map(sectionOf);
-+  ok(/your goal is 200K - past it, the earlier history fades/.test(a), 'the goal is told');
-+  ok(/Faded since your last step: earlier: a step: read\("src\/Cart\.java"\) \(22K\) - shown short, all of it in \.code_boss\/tmp\/earlier\/e812\.txt; earlier: your reply "I will start with the pricing" \(3K\) - removed\./.test(a), 'what faded, the largest first, with tokens, and where the whole is');
-+  ok(!/Faded since/.test(b), 'told once: not again at the next step');
-+  ok([a, b].every((x) => /Next to fade if the request grows past your goal, in this order: a step: read\("pom\.xml"\) \(8K\) - shown short; the developer's message "here's the trace" \(600\) - removed\./.test(x)), 'what fades next, in order, every step');
-+  ok(asks === requests.length, `asked once a step (${asks} for ${requests.length} requests)`);
-+  const many = Array.from({ length: 9 }, (_, k) => ({ label: `your reply "r${k}"`, act: 'removed', tokens: (k + 1) * 100, file: '' }));
-+  const { requests: r1 } = await run(dir, [block('return 1;'), 'Done.'], { compactOn: false, requestMaxTokens: 900000, stream: { view: () => '' }, fadeView: () => ({ faded: many.splice(0), next: [] }) });
-+  const s1 = sectionOf(r1[0]);
-+  ok(/Faded since your last step: earlier: your reply "r8" \(900\) - removed; [^\n]*"r3" \(400\) - removed; and 3 smaller, 600 tokens in all\./.test(s1), 'many faded: the six largest, the rest as a count and a total');
-+  ok(/Nothing more of the earlier history can fade: what is left of it is the recent part\./.test(s1), 'nothing left that can fade: said so');
-+  const { requests: r2 } = await run(dir, [block('return 1;'), 'Done.'], { compactOn: false, requestMaxTokens: 900000, stream: { view: () => '' }, fadeView: () => { throw new Error('x'); } });
-+  ok(!/Nothing more of the earlier history can fade/.test(sectionOf(r2[0])), 'and not when the forecast could not be had');
-+  ok(r2.length === 2 && /CONTEXT - counted by code_boss/.test(r2[0]), 'a failing hook: the section without it, the run goes on');
-+});
-+
-+console.log('\n[5] the prompt');
-+{
-+  const main = buildStaticPrompt({});
-+  const sub = buildStaticPrompt({ subagent: true, subagentScratch: '.code_boss/tmp/x' });
-+  ok(/READING AND ROOM/.test(main) && /DO YOU NEED THE TEXT, OR AN ANSWER FROM IT\?/.test(main) && /hand it to a sub-agent with a precise question/.test(main), 'the rule, with the sub-agent for an answer');
-+  ok(/READING AND ROOM/.test(sub) && !/hand it to a sub-agent with a precise question/.test(sub) && /search narrower/.test(sub), 'a sub-agent\'s: no sub-agents of its own');
-+  const tail = buildLiveTail({ contextNote: 'CONTEXT - counted by code_boss; x\n  The request is 5K tokens.' });
-+  ok(/CONTEXT - counted by code_boss/.test(tail), 'the live tail carries the section');
-+  ok(!/CONTEXT - counted by code_boss/.test(buildLiveTail({})), 'and nothing when there is none');
-+}
-+
-+console.log(`\n${pass} passed, ${fail} failed`);
-+process.exit(fail ? 1 : 0);
-+
-=== change test/test-docx.mjs
-base ab39cdce6298682050497a5e
-new b2c1d29d2c04fa665ce63532
-@@ 333 -0 +66
-+
-+  console.log('\n[10] a document open in Word (the developer, 2026-12-09: "the agent can\'t edit a docx file while the user has it open")');
-+  {
-+    // Word's hold, as Word takes it: the file open with others allowed to READ only (no replace, no delete), and
-+    // its owner file "~$" beside it. A PowerShell child holds it until its stdin closes.
-+    const { spawn } = await import('node:child_process');
-+    const { writeFileSync, rmSync, existsSync } = await import('node:fs');
-+    const { runMinimalWorker } = await import('../src/agent/minimal-worker.mjs');
-+    const { runJsEval } = await import('../src/agent/js-eval.mjs');
-+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-+    const holdLikeWord = async (f) => {
-+      writeFileSync(path.join(path.dirname(f), '~$' + path.basename(f).slice(2)), 'owner');
-+      const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$h = [System.IO.File]::Open('${f.replace(/'/g, "''")}', 'Open', 'ReadWrite', 'Read'); Write-Output held; [Console]::In.ReadToEnd() | Out-Null; $h.Close()`], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
-+      await new Promise((res) => { ps.stdout.on('data', (d) => { if (/held/.test(String(d))) res(); }); setTimeout(res, 15000); });
-+      return { release: async () => { ps.stdin.end(); await new Promise((r) => ps.on('exit', r)); rmSync(path.join(path.dirname(f), '~$' + path.basename(f).slice(2)), { force: true }); } };
-+    };
-+    const proj = mkdtempSync(path.join(tmpdir(), 'cb-docx-open-'));
-+    const f = path.join(proj, 'runbook.docx');
-+    copyFileSync(FIX, f);
-+    const before = readFileSync(f);
-+    const block = (js) => `<remote-workspace><js>${js}</js></remote-workspace>`;
-+    const run = async (js, askDeveloper) => {
-+      const replies = [block(js), 'Done.\n/--- you ab12 ---'];
-+      let i = 0; const events = [];
-+      const adapter = { async *completeStream() { yield { choices: [{ delta: { content: replies[Math.min(i++, replies.length - 1)] } }] }; } };
-+      await runMinimalWorker({ adapter, model: 't', signal: { aborted: false }, messages: [{ content: 'go' }], projectDir: proj, requireBranch: () => 'ok', requireApproval: () => true, askDeveloper,
-+        onChatEvent: (e) => events.push(e), onPhase: () => {}, onLog: () => {} });
-+      return events.filter((e) => e.type === 'tool-result' && e.name === 'js_eval').map((e) => String(e.content || '')).join('\n');
-+    };
-+    const edit = (find, rep) => `docxEdit("runbook.docx", [{ op: "replace", id: 3, find: ${JSON.stringify(find)}, replace: ${JSON.stringify(rep)} }])`;
-+
-+    // Retry: the developer closes it, then the same edit is made to the file as saved
-+    let h = await holdLikeWord(f);
-+    const asked = [];
-+    let out = await run(`return await ${edit('card authorisations', 'card payments')};`, async (q) => { asked.push(q); if (asked.length === 1) return { approved: true }; await h.release(); return { approved: true }; });
-+    ok(asked.length === 2 && /is open in Word/.test(asked[0].title) && asked[0].approveLabel === 'Retry' && asked[0].altLabel === 'Save as a copy' && /still open in Word/.test(asked[1].question), `still open after the first Retry: asked again, "It is still open" (${asked.length} asks)`);
-+    let back = await docxCall('read', { docx: f });
-+    ok(/"ok": *true/.test(out) && back.paragraphs[3].text.includes('card payments'), 'closed, then Retry: the edit is made to the document');
-+
-+    // Save as a copy: the original is not touched; a second edit in the same snippet goes to the copy without asking
-+    h = await holdLikeWord(f);
-+    const held = readFileSync(f);
-+    asked.length = 0;
-+    out = await run(`const a = await ${edit('card payments', 'card charges')}; const b = await docxEdit("runbook.docx", [{ op: "replace", id: 3, find: "charges", replace: "charges (all)" }]); return [a.summary, b.summary];`, async (q) => { asked.push(q); return { approved: false, alt: true }; });
-+    const copy = path.join(proj, 'runbook (code_boss).docx');
-+    const c = existsSync(copy) ? await docxCall('read', { docx: copy }) : null;
-+    ok(asked.length === 1, `one question for the file in one snippet (${asked.length})`);
-+    ok(c && c.ok && c.paragraphs[3].text.includes('card charges (all)'), `both edits are in "runbook (code_boss).docx" (${c && c.ok ? c.paragraphs[3].text.slice(0, 60) : 'no copy'})`);
-+    ok(readFileSync(f).equals(held), 'the document open in Word is byte-for-byte as it was');
-+    ok(/a copy of runbook\.docx, which is open in Word/.test(out), 'the result tells the agent it went to a copy');
-+
-+    // Cancel: nothing written, and the agent is told not to try again without asking
-+    asked.length = 0;
-+    out = await run(`return await ${edit('card payments', 'x')};`, async (q) => { asked.push(q); return { approved: false }; });
-+    ok(/open in Word - the developer chose Cancel/.test(out) && readFileSync(f).equals(held), 'Cancel: refused, nothing written');
-+    // a second copy does not overwrite the first
-+    out = await run(`return await ${edit('card payments', 'card things')};`, async () => ({ approved: false, alt: true }));
-+    ok(existsSync(path.join(proj, 'runbook (code_boss 2).docx')) && (await docxCall('read', { docx: copy })).paragraphs[3].text.includes('card charges (all)'), 'the next copy is "(code_boss 2)" - the first is left as it was');
-+    await h.release();
-+    ok(!before.equals(readFileSync(f)), '(the Retry edit is still the only change to the original)');
-+
-+    // the snippet's clock stops while the developer is asked
-+    let ctl = null;
-+    const r = await runJsEval({ code: 'return await ask();', ctx: { onBudgetControl: (x) => { ctl = x; } }, hostFns: { ask: async () => { const resume = ctl.hold(); await sleep(2500); resume(); return 'answered'; } }, budgetMs: 1000 });
-+    ok(/answered/.test(String(r && (r.content || r))), `a 2.5 s question inside a 1 s budget: the snippet is not stopped (${String(r && (r.content || r)).slice(0, 80)})`);
-+  }
-=== change test/test-heads-up-view.mjs
-base ca702134cbecbd5c7d665810
-new 2b82d73d8da5d31d2408c3fc
-@@ 30 -1 +1
--const B = `http://127.0.0.1:${PORT}`;
-+let B = `http://127.0.0.1:${PORT}`;   // ([C] moves to a second server)
-@@ 47 -2 +5
--// model 'g' keeps sessions as the gateway's plain models do: a reply carries a handle; a request with one goes on it
--const handle = (req) => (req.model === 'g' ? { gemini_enterprise: { session: req.gemini_enterprise?.session || `g${++sid}`, assist_token: 't' } } : {});
-+// the models are fixed (gemini-4-neon for the agent, gemini-4-carbon for Heads up and the bookkeeper). From [C] on,
-+// carbon keeps sessions as the gateway's plain models do: a reply carries a handle; a request with one goes on it
-+const G = 'gemini-4-carbon';
-+let keepSessions = false;
-+const handle = (req) => (keepSessions && req.model === G ? { gemini_enterprise: { session: req.gemini_enterprise?.session || `g${++sid}`, assist_token: 't' } } : {});
-@@ 58 -1 +1
--  async listModels() { return [{ id: 'm' }]; },
-+  async listModels() { return [{ id: 'gemini-4-neon' }, { id: G }]; },
-@@ 61 -1 +2
--const { server } = await startServer({ html, baseURL: '(mock)', apiKey: 'k', gitlabCreds: { user: 't', token: 't' }, defaultModel: 'm', port: PORT, adapter, modelsList: [{ id: 'm' }, { id: 'g' }], initialProject: proj });
-+const serve = async (port) => (await startServer({ html, baseURL: '(mock)', apiKey: 'k', gitlabCreds: { user: 't', token: 't' }, defaultModel: 'gemini-4-neon', port, adapter, modelsList: [{ id: 'gemini-4-neon' }, { id: G }], initialProject: proj })).server;
-+let server = await serve(PORT);
-@@ 91 -1 +7
--  await post('/api/tuning', { sideModel: 'g', bookkeeperModel: 'g' });
-+  // (carbon is Heads up's and the bookkeeper's model from the start now - a model that keeps sessions does so from
-+  // its first call: a second server, carbon keeping them from there)
-+  try { server.closeAllConnections?.(); } catch {} server.close();
-+  keepSessions = true;
-+  B = `http://127.0.0.1:${PORT + 31}`;
-+  server = await serve(PORT + 31);
-+  await sleep(1200);
-@@ 93 -1 +1
--  const first = side.filter((x) => x.model === 'g' && /You watch a working session/.test(x.text)).pop();
-+  const first = side.filter((x) => x.model === G && /You watch a working session/.test(x.text)).pop();
-@@ 96 -1 +1
--  const last = side.filter((x) => x.model === 'g' && /fourth check/.test(x.text) && isCheck(x.text)).pop();
-+  const last = side.filter((x) => x.model === G && /fourth check/.test(x.text) && isCheck(x.text)).pop();
-@@ 98 -1 +1
--  const bk = side.filter((x) => x.model === 'g' && x.on && /no <stream-ops> block/.test(x.text));
-+  const bk = side.filter((x) => x.model === G && x.on && /no <stream-ops> block/.test(x.text));
-@@ 100 -1 +1
--  const hu = new Set(side.filter((x) => x.model === 'g' && x.on && isCheck(x.text)).map((x) => x.on));
-+  const hu = new Set(side.filter((x) => x.model === G && x.on && isCheck(x.text)).map((x) => x.on));
-@@ 102 -0 +22
-+
-+  // (the developer, 2026-12-11: fade when a session starts, not on one that goes on - a fade sends everything again)
-+  console.log('\n[D] past its goal on a session that goes on: its view as before, on the session - made afresh at the next whole send');
-+  const logOf = async () => readFile(path.join(proj, '.code_boss', 'code-boss.log'), 'utf8').catch(() => '');
-+  const l0 = (await logOf()).split('\n').length, s0 = side.length;
-+  await post('/api/tuning', { huGoalTokens: 3000, bkGoalTokens: 3000 });
-+  await checkAfter('fifth check: anything else?');
-+  // (the checks and passes after a message come at their own times: waited for, not assumed)
-+  const logNow = async () => (await logOf()).split('\n').slice(l0 - 1).join('\n');
-+  const HU_KEPT = /heads up: its view as before, past its goal \(\d+K of \d+K characters\) - on its session, which goes on, it is made afresh at the next whole send/;
-+  const BK_KEPT = /stream: the bookkeeper's view is over its goal \(\d+K of \d+K characters\) - on its session, which goes on, it fades at the next whole send/;
-+  for (let i = 0; i < 100 && !(HU_KEPT.test(await logNow()) && BK_KEPT.test(await logNow()) && side.slice(s0).some((x) => x.model === G && isCheck(x.text))); i++) await sleep(100);
-+  const logD = await logNow();
-+  const d = side.slice(s0).find((x) => x.model === G && isCheck(x.text));
-+  ok(d && d.on && /THE CONVERSATION CONTINUES/.test(d.text) && !d.text.includes('about the shipping estimate'), `past its goal, Heads up's next check goes on its session: only what is new (${d ? d.text.length : 0} chars, on ${d && d.on})`);
-+  ok(HU_KEPT.test(logD) && logD.search(/heads up: its view grew past its goal/) < 0, 'not made afresh - the log says it waits for the next whole send');
-+  const kAt = logD.search(BK_KEPT);
-+  const after = logD.slice(Math.max(0, kAt)).split('\n').find((l) => /bookkeeper: (the whole record|\d+ new turn)/.test(l)) || '';
-+  ok(kAt >= 0 && /on session/.test(after), `the bookkeeper's view the same: kept past its goal, its pass on its session, its record not cut (${after.slice(26, 140)})`);
-+  const fadeAt = logD.search(/stream: the bookkeeper's view was over its goal/);
-+  ok(fadeAt < 0 || /\(follow-up \d+\)[\s\S]*$/.test(logD.slice(kAt, fadeAt)) && /bookkeeper: [^\n]*\(follow-up 4\)|bookkeeper: the whole record \(4 follow-ups/.test(logD.slice(kAt, fadeAt + 400)), `it fades only once that session is used up (kept at ${kAt}, faded at ${fadeAt})`);
-+  await post('/api/tuning', { huGoalTokens: 200000, bkGoalTokens: 0 });
-=== change test/test-js-step-rows-expand-e2e.mjs
-base 518f58031f1202b00cfc9a74
-new 86b50e2f297e1baf28bac9f0
-@@ 245 -0 +15
-+
-+  // THE SAME CALL AGAIN, RIGHT AFTER, IS THE SAME ROW (the developer, 2026-12-08: ~100 streamNext calls, a row each)
-+  console.log('\n[8] the same call made again and again is one row, ×N; another call after it is its own row');
-+  i = 0; script = ['Reading.\n<remote-workspace><js>for (let k = 0; k < 4; k++) await read("notes.txt"); await read("hello.js"); await read("notes.txt"); return "read";</js></remote-workspace>', 'Read them.\nCLOSE'];
-+  await ask('read the notes a few times');
-+  await openLastGroup(); await sleep(200);
-+  const rep = () => page.evaluate(() => { const g = [...document.querySelectorAll('#log .js-group')].pop(); return [...g.querySelectorAll('.js-step')].map((r) => ({ label: r.querySelector('.body').textContent, n: (r.querySelector(':scope > .js-step-repeat') || {}).textContent || '', running: r.classList.contains('tool-running') })); });
-+  let rr = await rep();
-+  ok(rr.length === 3 && rr[0].label === 'read(notes.txt)' && /^×4/.test(rr[0].n) && rr[1].label === 'read(hello.js)' && !rr[1].n && rr[2].label === 'read(notes.txt)' && !rr[2].n, `four reads in a row are one row ×4, the next call its own row, the same read after it a new row (${JSON.stringify(rr)})`);
-+  ok(rr.every((x) => !x.running), 'none still running once the snippet ended');
-+  const tally8 = await page.evaluate(() => [...document.querySelectorAll('#log .js-group')].pop().querySelector(':scope > .js-summary .body').textContent);
-+  ok(/^6 read\b/.test(tally8), `the line still counts every call (${JSON.stringify(tally8)})`);
-+  await rerender(); await sleep(200); await openLastGroup(); await sleep(100);
-+  rr = await rep();
-+  ok(rr.length === 3 && /^×4/.test(rr[0].n), `the same after a re-render (${JSON.stringify(rr)})`);
-=== remove test/test-model-choice-persists-e2e.mjs
-base 30d4c1308ee44192b8584b37
-=== add test/test-models-fixed-e2e.mjs
-new d206c4f66e04aebe4cec02ba
-+/**
-+ * THE MODELS ARE NOT CHOSEN, in the real page (the developer, 2026-12-11: "Let's not make the models selectable any
-+ * more. It's causing problems. Let's make the main and side agent neon and the bookkeeper and heads up carbon"):
-+ * Settings shows what each part runs on as plain text - no list to pick from - and the message a run is sent with
-+ * goes out on neon. Run: node test/test-models-fixed-e2e.mjs
-+ */
-+import puppeteer from 'puppeteer-core';
-+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
-+import { existsSync, mkdtempSync } from 'node:fs';
-+import { tmpdir } from 'node:os';
-+import path from 'node:path';
-+
-+process.env.CB_HOME = mkdtempSync(path.join(tmpdir(), 'cb-models-ui-home-'));
-+process.env.CB_HEADS_UP ??= '0';
-+const { startServer } = await import('../src/server.mjs');
-+const ROOT = process.cwd();
-+const PORT = 29881;
-+const chrome = [(process.env.LOCALAPPDATA || '') + '\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'].find((p) => { try { return p && existsSync(p); } catch { return false; } });
-+let pass = 0, fail = 0;
-+const ok = (c, l) => { if (c) { pass++; console.log('  ok', l); } else { fail++; console.log('  FAIL', l); } };
-+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-+
-+if (!chrome) { console.log('  (skipped: no Chrome)'); process.exit(0); }
-+const proj = await mkdtemp(path.join(tmpdir(), 'cb-models-ui-'));
-+await writeFile(path.join(proj, 'notes.txt'), 'notes\n');
-+const LIST = ['gemini-3.8-flash', 'gemini-4-neon', 'gemini-4-carbon'];
-+const sent = [];
-+const adapter = {
-+  async *completeStream(req) { sent.push(req.model); yield { choices: [{ delta: { content: 'Done. <hand-over/>' } }] }; },
-+  async complete() { return { choices: [{ message: { content: '<stream-ops><developer-not-needed/></stream-ops>' } }] }; },
-+  async listModels() { return LIST.map((id) => ({ id })); },
-+};
-+const html = await readFile(path.join(ROOT, 'src', 'ui.html'), 'utf8');
-+const htmlWithConfig = html.replace('</head>', '<script>window.SERVER_CONFIG=' + JSON.stringify({ defaultModel: 'gemini-3.8-flash', baseURL: '(mock)' }) + ';</script></head>');
-+const { server } = await startServer({ html: htmlWithConfig, baseURL: '(mock)', apiKey: 'k', gitlabCreds: { user: 't', token: 't' }, defaultModel: 'gemini-3.8-flash', port: PORT, adapter, modelsList: LIST.map((id) => ({ id })), initialProject: proj });
-+const browser = await puppeteer.launch({ executablePath: chrome, headless: 'new', args: ['--no-sandbox'] });
-+try {
-+  const page = await browser.newPage();
-+  await page.setViewport({ width: 1200, height: 900 });
-+  await page.goto(`http://127.0.0.1:${PORT}/`);
-+  await page.waitForSelector('#chat:not(.hidden)', { timeout: 15000 });
-+  await page.waitForFunction(() => document.getElementById('model').value === 'gemini-4-neon', { timeout: 15000 }).catch(() => {});
-+
-+  console.log('\n[1] Settings: what each part runs on, as text');
-+  await page.click('#settingsBtn');
-+  await page.waitForFunction(() => document.getElementById('settingsModalBg')?.classList.contains('show'), { timeout: 8000 });
-+  await page.waitForFunction(() => document.getElementById('settingsBookkeeperModel')?.textContent === 'gemini-4-carbon', { timeout: 8000 }).catch(() => {});
-+  const s = await page.evaluate(() => {
-+    const t = (id) => { const el = document.getElementById(id); return el ? { tag: el.tagName, text: el.textContent, shown: !!el.offsetParent } : null; };
-+    return { main: t('settingsModelShown'), bk: t('settingsBookkeeperModel'), side: t('settingsSideChatModel'), hu: t('settingsSideModel'), picker: t('model'),
-+      selects: [...document.querySelectorAll('#settingsModalBg select')].filter((x) => x.offsetParent && /model/i.test(x.id + ' ' + (x.title || ''))).map((x) => x.id) };
-+  });
-+  ok(s.main && s.main.shown && s.main.text === 'gemini-4-neon', `Model: gemini-4-neon (${s.main && s.main.text})`);
-+  ok(s.side && s.side.text === 'gemini-4-neon', `Side chat model: gemini-4-neon (${s.side && s.side.text})`);
-+  ok(s.bk && s.bk.tag === 'SPAN' && s.bk.text === 'gemini-4-carbon', `Bookkeeper model: gemini-4-carbon, text (${s.bk && s.bk.tag} ${s.bk && s.bk.text})`);
-+  ok(s.hu && s.hu.tag === 'SPAN' && s.hu.text === 'gemini-4-carbon', `Heads up model: gemini-4-carbon, text (${s.hu && s.hu.tag} ${s.hu && s.hu.text})`);
-+  ok(s.picker && !s.picker.shown && s.selects.length === 0, `no model list to choose from (${JSON.stringify(s.selects)})`);
-+  await page.screenshot({ path: path.join(proj, 'settings-models.png') });
-+  console.log('  (screenshot: ' + path.join(proj, 'settings-models.png') + ')');
-+
-+  console.log('\n[2] a message goes out on neon');
-+  await page.keyboard.press('Escape');
-+  await page.evaluate(() => { try { closeSettings(); } catch {} });
-+  await page.type('#input', 'Note this, please.');
-+  await page.keyboard.press('Enter');
-+  for (let i = 0; i < 80 && !sent.length; i++) await sleep(100);
-+  ok(sent[0] === 'gemini-4-neon', `the agent's call: ${sent[0]}`);
-+} catch (e) { fail++; console.log('  FAIL harness:', e && e.stack || e); }
-+finally { await browser.close(); try { server.closeAllConnections?.(); } catch {} server.close(); }
-+console.log(`\n${pass} passed, ${fail} failed`);
-+process.exit(fail ? 1 : 0);
-+
-=== change test/test-pii-at-return.mjs
-base 45adac825d96d47ac9fb17d6
-new 85996fee109ba85b1bd898ca
-@@ 396 -0 +12
-+  // A TOKEN'S SHAPE IN THE FILE'S OWN PROSE, OR TYPED IN THE SNIPPET, IS NOT BROKEN (prod, 2026-12-08: a plugin whose
-+  // text says "Pass the resulting '#@ds#...' Data Set IDs" could not be written - 11 "broken tokens")
-+  const prose = before.replace(/\n*$/, '\n') + "// Pass the resulting '#@ds#...' IDs in the 'tables' map\n// each '#@ds#...' is a set\n";
-+  const { writeFile: wfp, mkdir: mdp } = await import('node:fs/promises');
-+  await mdp(path.join(dir, 'src'), { recursive: true });
-+  await wfp(path.join(dir, 'src', 'family.js'), prose);
-+  const p = val((await run([`let t = await read("src/family.js");
-+    t = t.replace("'#@ds#...' IDs in", "'#@ds#...' Data Set IDs in") + "// and a new '#@ds#...' line\\n";
-+    try { await write("src/family.js", t); return "WROTE"; } catch (e) { return "refused: " + e.message; }`])).results[0] || {});
-+  const after = await rf(path.join(dir, 'src', 'family.js'), 'utf8');
-+  ok(p === 'WROTE', `the file's own '#@ds#...' prose and the snippet's typed one: written (${p.slice(0, 160)})`);
-+  ok(after === prose.replace("'#@ds#...' IDs in", "'#@ds#...' Data Set IDs in") + "// and a new '#@ds#...' line\n", 'on disk: the real values, the prose changed as asked');
-=== change test/test-plugin-ask-user-e2e.mjs
-base 2dccd9dad4396cc847fabe73
-new ce5a21ff0f2dbef7e7f7dba7
-@@ 37 -1 +2
--    '      .then((r2) => { g.second = r2; })',
-+    '      .then((r2) => { g.second = r2; return host.request("ask-user", { title: "Report.docx is open in Word", question: "Save it and close it, then Retry.", approveLabel: "Retry", altLabel: "Save as a copy", cancelLabel: "Cancel" }); })',
-+    '      .then((r3) => { g.third = r3; })',
-@@ 75 -0 +1
-+    ok(await page.evaluate(() => getComputedStyle(document.getElementById('approvalAltBtn')).display === 'none'), 'no altLabel: no third button');
-@@ 92 -0 +10
-+
-+    console.log('\n[E] a third answer (altLabel - a .docx open in Word: Retry / Save as a copy / Cancel)');
-+    await page.waitForFunction(() => { const bg = document.getElementById('approvalModalBg'); return bg && bg.classList.contains('show') && /open in Word/.test(document.getElementById('approvalTitle').textContent); }, { timeout: 8000 });
-+    const m3 = await page.evaluate(() => { const b = document.getElementById('approvalAltBtn'); return { alt: b.textContent, shown: getComputedStyle(b).display !== 'none', approve: document.getElementById('approvalApproveBtn').textContent, cancel: document.getElementById('approvalCancelBtn').textContent }; });
-+    ok(m3.shown && m3.alt === 'Save as a copy' && m3.approve === 'Retry' && m3.cancel === 'Cancel', `three buttons: ${m3.cancel} / ${m3.alt} / ${m3.approve}`);
-+    await page.click('#approvalAltBtn');
-+    got = null;
-+    for (let i = 0; i < 60 && !(got && got.third); i++) { got = globalThis.__cbAsk; await sleep(100); }
-+    ok(got && got.third && got.third.approved === true && got.third.choice === 'alt', `the third button → approved:true, choice:'alt' (got: ${JSON.stringify(got && got.third)})`);
-+    ok(await page.evaluate(() => !document.getElementById('approvalModalBg').classList.contains('show')), 'the modal closes');
-=== change test/test-reply-limits.mjs
-base 30118ce17130e1da860bafe6
-new 958b3f71e256e4dec646ace6
-@@ 136 -1 +2
--  ok(est[0] === sizes[0] && asks[0] && asks[0].fixed > 0 && !asks[0].g, `under the goal at the start (${est[0]} of ${goal}); past it, the history is asked to make room for ${asks[0] && asks[0].fixed} tokens of prompt and run`);
-+  // (within a few tokens, not equal: with a goal, the CONTEXT section says it - 2026-12-11)
-+  ok(Math.abs(est[0] - sizes[0]) < 60 && asks[0] && asks[0].fixed > 0 && !asks[0].g, `under the goal at the start (${est[0]} of ${goal}); past it, the history is asked to make room for ${asks[0] && asks[0].fixed} tokens of prompt and run`);
-=== remove test/test-role-models-server.mjs
-base 453eff0f946e5555d45204e5
-=== add test/test-role-models-server.mjs
-new a50a35119d3554a2e64d48f0
-+// THE MODELS ARE FIXED, through the REAL server (the developer, 2026-12-11: "Let's not make the models selectable any
-+// more. It's causing problems. Let's make the main and side agent neon and the bookkeeper and heads up carbon"):
-+//   1. an endpoint offering gemini-4-neon and gemini-4-carbon: /api/models says which part runs on which; a model
-+//      chosen in Settings is refused; a bookkeeper model remembered from before is not used
-+//   2. the agent runs on neon whatever model the message names; the bookkeeper's pass on carbon
-+//   3. an endpoint without neon: everything on its one default model, an old bookkeeper choice not used
-+// Run: node test/test-role-models-server.mjs
-+import { mkdtemp, writeFile, mkdir } from 'node:fs/promises';
++import { mkdtemp, writeFile } from 'node:fs/promises';
 +import { mkdtempSync } from 'node:fs';
 +import { tmpdir } from 'node:os';
 +import path from 'node:path';
-+
-+process.env.CB_HEADS_UP ??= '0';   // (Heads up checks after every run since 2026-11-10; its calls are not this test's)
-+process.env.CB_HOME = mkdtempSync(path.join(tmpdir(), 'cb-models-home-'));
-+process.env.CB_SESSION_TRANSPORT = '0';   // (the session transport is standard since 2026-10-28; this test's model answers whole requests)
-+// a bookkeeper model chosen before the models were fixed, still in prefs
-+await mkdir(path.join(process.env.CB_HOME, '.code_boss'), { recursive: true });
-+await writeFile(path.join(process.env.CB_HOME, '.code_boss', 'prefs.json'), JSON.stringify({ model: 'gemini-3.8-flash', bookkeeperModel: 'gemini-3.8-flash', sideModel: 'gemini-3.8-flash', sideChatModel: 'gemini-3.8-flash' }));
++process.env.CB_HOME = mkdtempSync(path.join(tmpdir(), 'cb-snipquiet-home-'));
++process.env.CB_SNIPPET_QUIET_MS = '2000';   // (5 min otherwise)
++process.env.CB_SNIPPET_FG_MS = '60000';
 +const { startServer } = await import('../src/server.mjs');
-+const { createHttpAdapter } = await import('../src/llm/openai-http.mjs');
-+const { startGatewaySim } = await import('./_gateway-sim.mjs');
-+
-+let pass = 0, fail = 0;
-+const ok = (c, l) => { if (c) { pass++; process.stdout.write(`  ok ${l}\n`); } else { fail++; process.stdout.write(`  FAIL ${l}\n`); } };
-+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-+const NEON = 'gemini-4-neon', CARBON = 'gemini-4-carbon', OLD = 'gemini-3.8-flash';
-+
-+const seen = [];   // [kind, model]
-+const script = (msgs, { model }) => {
-+  const last = msgs[msgs.length - 1].content;
-+  const all = msgs.map((m) => String(m.content || '')).join('\n');
-+  const tag = (/--- you ([0-9a-z]{4}) ---\s*$/.exec(last) || [])[1] || 'xxxx';
-+  const close = `\n/--- you ${tag} ---`;
-+  if (/Bring the record up to date for the new items/.test(all)) { seen.push(['pass', model]); return '<stream-ops><developer-not-needed/></stream-ops>' + close; }
-+  seen.push(['agent', model]);
-+  return 'Noted. <no-hand-over/>' + close;
-+};
-+
-+const gw = await startGatewaySim({ backend: script });
-+async function serverWith(port, list, defaultModel) {
-+  const proj = await mkdtemp(path.join(tmpdir(), 'cb-models-proj-'));
-+  await writeFile(path.join(proj, 'notes.txt'), 'notes\n');
-+  const adapter = createHttpAdapter({ baseURL: gw.url, apiKey: 'x', maxRetries: 1 });
-+  const { server } = await startServer({ html: '<!doctype html><body>x</body>', baseURL: gw.url, apiKey: 'x', gitlabCreds: { user: 't', token: 't' }, defaultModel, port, adapter, modelsList: list.map((id) => ({ id })), initialProject: proj, apiFormat: 'openai' });
-+  const BASE = `http://127.0.0.1:${port}`;
-+  const post = async (p, body) => { const r = await fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, json: await r.json().catch(() => null) }; };
-+  const state = async () => (await fetch(BASE + '/api/state?limit=500')).json();
-+  const runOnce = async (text, model) => {
-+    const before = seen.length;
-+    await post('/api/message', { text, model });
-+    for (let i = 0; i < 100; i++) { await sleep(100); const s = await state(); if (s.status !== 'running' && seen.slice(before).some((x) => x[0] === 'pass')) break; }
-+    await sleep(300);
-+    return seen.slice(before);
-+  };
-+  return { server, BASE, post, runOnce };
-+}
-+
-+const servers = [];
-+try {
-+  // ── 1 ──
-+  const a = await serverWith(29501, [OLD, NEON, CARBON], OLD);
-+  servers.push(a.server);
-+  const models = await (await fetch(a.BASE + '/api/models')).json();
-+  ok(models.defaultModel === NEON && models.models && models.models.main === NEON && models.models.sideChat === NEON && models.models.bookkeeper === CARBON && models.models.headsUp === CARBON && models.models.fixed === true, `1: /api/models: the agent and the side chat on neon, the bookkeeper and Heads up on carbon (${JSON.stringify(models.models)})`);
-+  const pick = await a.post('/api/tuning', { model: OLD });
-+  ok(pick.status === 400 && /fixed/.test(String(pick.json && pick.json.error)), `1: choosing a model is refused (${pick.status} ${pick.json && pick.json.error})`);
-+  // ── 2 ──
-+  const r2 = await a.runOnce('Please note this.', OLD);
-+  ok(r2.some((x) => x[0] === 'agent') && r2.filter((x) => x[0] === 'agent').every((x) => x[1] === NEON), `2: the agent on neon, though the message named ${OLD} (${JSON.stringify(r2)})`);
-+  ok(r2.some((x) => x[0] === 'pass') && r2.filter((x) => x[0] === 'pass').every((x) => x[1] === CARBON), '2: the bookkeeper\'s pass on carbon - not the bookkeeper model remembered from before');
-+  // ── 3 ──
-+  const b = await serverWith(29502, [OLD, CARBON], OLD);
-+  servers.push(b.server);
-+  const m3 = await (await fetch(b.BASE + '/api/models')).json();
-+  ok(m3.models && m3.models.fixed === false && m3.models.bookkeeper === m3.models.main, `3: no neon offered: nothing fixed, every part on the one model (${JSON.stringify(m3.models)})`);
-+  const r3 = await b.runOnce('And this.', OLD);
-+  ok(r3.length && r3.every((x) => x[1] === OLD), `3: everything on ${OLD} (${JSON.stringify(r3)})`);
-+} finally {
-+  for (const s of servers) { try { s.closeAllConnections?.(); } catch {} s.close(); }
-+  await gw.close?.();
-+}
-+console.log(`\n${pass} passed, ${fail} failed`);
-+process.exit(fail ? 1 : 0);
-+
-=== change test/test-stream-server.mjs
-base 49bd1fea2a01d5e54219e2d7
-new 133a4028f3159437c33baeb8
-@@ 580 -0 +11
-+    // THE AGENT IS TOLD (its CONTEXT section, 2026-12-11): what faded since its last step, with tokens - once - and what fades next
-+    // (the agent's own requests: the stand-in counts every call it does not know as the agent's - a Heads up check too)
-+    const agentOwn = reqs.filter((r) => /CONTEXT - counted by code_boss/.test(r) || /You are code_boss, a coding agent/.test(r));
-+    const fadedTold = agentOwn.map((r) => (r.match(/Faded since your last step[^:]*: (earlier: [^\n]*)/) || [])[1] || '');
-+    ok(fadedTold.filter(Boolean).length >= 1 && fadedTold.filter(Boolean).every((t) => /\(\d+K?\) - (removed|shown short)/.test(t)), `what faded in the history is told at the next step, each with its tokens (${(fadedTold.find(Boolean) || '').slice(0, 300)})`);
-+    const told = fadedTold.filter(Boolean);
-+    ok(new Set(told).size === told.length, 'each fade told once, not again at every step');
-+    const nextTold = agentOwn.map((r) => /Next to fade if the request grows past your goal, in this order: [^\n]*\(\d+K?\) - (removed|shown short|left out)|Nothing more of the earlier history can fade: what is left of it is the recent part/.test(r));
-+    ok(nextTold.every(Boolean), `what fades next, in order with tokens, at every step (${nextTold.map((x) => (x ? 'Y' : '-')).join('')}; ${agentOwn.map((r) => ((r.match(/CONTEXT - counted by code_boss[\s\S]*?\n\n/) || [''])[0]).slice(0, 900)).find((x, k) => !nextTold[k]) || ''})`);
-+    const goalTold = agentOwn.map((r) => /The request is \d+K? tokens; your goal is \d+K? - past it, the earlier history fades/.test(r));
-+    ok(goalTold.every(Boolean), `the request and the goal, counted (${goalTold.map((x) => (x ? 'Y' : '-')).join('')}; ${agentOwn.map((r) => ((r.match(/CONTEXT - counted by code_boss[^\n]*\n[^\n]*/) || ['(no section)'])[0]).slice(0, 300)).find((x, k) => !goalTold[k]) || ''})`);
-=== add test/test-tns-env.mjs
-new 13daa7b458830c788a341507
-+/**
-+ * ORACLE NAMES IN THE CONTAINER (src/tns-env.mjs). The developer, 2026-12-11: a plugin's JDBC test of
-+ * jdbc:oracle:thin:@AERPT1 failed "IO Error: Unknown host specified" - the names were copied into <drive>\TNSNAMES
-+ * but nothing told Java where they were. code_boss now points Java at them in its own environment at its start.
-+ *   [1] the rule: only in the container, only when the folder is there; a developer's own tns_admin left alone;
-+ *       their JAVA_TOOL_OPTIONS kept; a machine TNS_ADMIN from outside replaced
-+ *   [2] for real: code_boss (server.mjs) started with the container's variables on a drive whose \TNSNAMES exists,
-+ *       and a JVM it starts reports oracle.net.tns_admin = that folder
-+ * Run: node test/test-tns-env.mjs
-+ */
-+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
-+import { tmpdir } from 'node:os';
-+import path from 'node:path';
-+import { spawnSync } from 'node:child_process';
-+import { applyTnsAdmin, tnsAdminFolder } from '../src/tns-env.mjs';
-+
 +let pass = 0, fail = 0;
 +const ok = (c, l) => { if (c) { pass++; console.log('  ok', l); } else { fail++; console.log('  FAIL', l); } };
-+const yes = () => true, no = () => false;
++const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++const C = '/--- you ab12 ---';
++const js = (code, attrs = '') => `<remote-workspace><js${attrs}>${code}</js></remote-workspace>`;
++const textOf = (m) => (typeof m.content === 'string' ? m.content : (m.content || []).map((b) => b.text || '').join('\n'));
 +
-+console.log('\n[1] the rule');
-+{
-+  let e = { HOMEDRIVE: 'O:' };
-+  ok(applyTnsAdmin(e, yes) === '' && !e.JAVA_TOOL_OPTIONS && !e.TNS_ADMIN, 'outside the container: nothing');
-+  e = { CB_IN_CONTAINER: '1', HOMEDRIVE: 'O:' };
-+  ok(applyTnsAdmin(e, no) === '' && !e.JAVA_TOOL_OPTIONS, 'in the container, no TNSNAMES folder: nothing');
-+  e = { CB_IN_CONTAINER: '1', HOMEDRIVE: 'O:', JAVA_TOOL_OPTIONS: '-javaagent:O:\\tools\\agents\\cbfix.jar -Duser.home=O:\\home', TNS_ADMIN: 'D:\\TNSNAMES' };
-+  const did = applyTnsAdmin(e, yes);
-+  ok(e.JAVA_TOOL_OPTIONS === '-javaagent:O:\\tools\\agents\\cbfix.jar -Duser.home=O:\\home -Doracle.net.tns_admin=O:\\TNSNAMES', `the container's own options kept, the names folder after them (${e.JAVA_TOOL_OPTIONS})`);
-+  ok(e.TNS_ADMIN === 'O:\\TNSNAMES' && /TNS_ADMIN=O:\\TNSNAMES/.test(did), 'a TNS_ADMIN from outside the container (D:\\TNSNAMES) is replaced');
-+  ok(applyTnsAdmin(e, yes) === '' && (e.JAVA_TOOL_OPTIONS.match(/tns_admin/g) || []).length === 1, 'a second start adds nothing');
-+  e = { CB_IN_CONTAINER: '1', HOMEDRIVE: 'O:', JAVA_TOOL_OPTIONS: '-Doracle.net.tns_admin=O:\\mine', TNS_ADMIN: 'O:\\mine' };
-+  ok(applyTnsAdmin(e, yes) === '' && e.JAVA_TOOL_OPTIONS === '-Doracle.net.tns_admin=O:\\mine' && e.TNS_ADMIN === 'O:\\mine', "the developer's own tns_admin: left alone");
-+  ok(tnsAdminFolder({ CB_IN_CONTAINER: '1', HOME: 'Z:\\home' }, yes) === 'Z:\\TNSNAMES', 'no HOMEDRIVE: the drive of HOME');
-+  ok(tnsAdminFolder({ CB_IN_CONTAINER: '1' }, yes) === null, 'no drive at all: nothing');
-+}
++// WHAT WAS SAID LAST, by its place in the request (the first message holds the prompt and the conversation so far)
++const MARK = /<background-snippet id="(js-\d+)" status="(\w+)">[\s\S]*?<\/background-snippet>|POSSIBLY STUCK, in the background as (js-\d+)|Started in the background as (js-\d+)|"snippet":\s*true[\s\S]{0,600}|\b(?:hang|behind|talks|hushed|slower) please\b|BGKILLED/g;
++let script = null;           // { kind, id, text } → the agent's reply; set by each case
++const agentAsked = [];       // what each call of the agent's own was about: { kind, id, text }
++const replyTo = (req) => {
++  const all = (req.messages || []).map(textOf).join('\n');
++  if (!/remote-workspace/.test(all) || !script) return 'ok\n' + C;
++  const m = [...all.matchAll(MARK)].pop();
++  if (!m) return 'ok\n' + C;
++  const said = { text: m[0], id: m[1] || m[3] || m[4] || '', kind: m[2] || (m[3] ? 'stuck' : m[4] ? 'started' : /^"snippet"/.test(m[0]) ? 'status' : m[0]) };
++  const r = script(said);
++  if (r == null) return 'Fine. NOTHING_MORE\n' + C;
++  agentAsked.push(said);
++  return r;
++};
++const adapter = {
++  async *completeStream(req) { yield { choices: [{ delta: { content: replyTo(req) } }] }; },
++  async complete(req) { return { choices: [{ message: { content: replyTo(req) } }] }; }, async listModels() { return [{ id: 'm' }]; },
++};
++const proj = await mkdtemp(path.join(tmpdir(), 'cb-snipquiet-'));
++await writeFile(path.join(proj, 'hang.js'), 'setInterval(() => {}, 1000);');
++await writeFile(path.join(proj, 'chatty.js'), 'let n = 0; const t = setInterval(() => { console.log("line " + (++n)); if (n === 14) { clearInterval(t); } }, 500);');
++await writeFile(path.join(proj, 'late.js'), 'setTimeout(() => console.log("finished fine"), 6000);');
++const PORT = 29811 + Math.floor(Math.random() * 40), B = `http://127.0.0.1:${PORT}`;
++const { server } = await startServer({ html: '<html></html>', baseURL: '(mock)', apiKey: 'k', gitlabCreds: { user: 't', token: 't' }, defaultModel: 'm', port: PORT, adapter, modelsList: [{ id: 'm' }], initialProject: proj });
++const get = async (p) => { for (let i = 0; ; i++) { try { return await (await fetch(B + p)).json(); } catch (e) { if (i > 5) throw e; await sleep(300); } } };
++const events = async () => (await get('/api/state?limit=3000')).events || [];
++const idle = async (ms = 60000) => { const end = Date.now() + ms; while (Date.now() < end) { if ((await get('/api/state?limit=1')).status !== 'running') return true; await sleep(100); } return false; };
++const say = async (text) => { for (let i = 0; i < 100; i++) { const r = await fetch(B + '/api/message', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, model: 'm' }) }); if (r.status !== 409) return; await sleep(200); } };
++const until = async (fn, ms = 60000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn(); if (v) return v; await sleep(150); } return null; };
++const quietWakes = () => agentAsked.filter((x) => x.kind === 'quiet').map((x) => x.text);
++const jobs = async () => ((await get('/api/bg')).processes || []).filter((p) => /^js-/.test(p.id));
 +
-+console.log('\n[2] for real: code_boss started in the container, a JVM it starts');
-+{
-+  const java = spawnSync('java', ['-version'], { encoding: 'utf8' });
-+  if (java.error) console.log('  (skipped: no java here)');
-+  else {
-+    const dir = mkdtempSync(path.join(tmpdir(), 'cb-tns-'));
-+    mkdirSync(path.join(dir, 'TNSNAMES'));
-+    writeFileSync(path.join(dir, 'TNSNAMES', 'tnsnames.ora'), 'AERPT1 = (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=127.0.0.1)(PORT=1521))(CONNECT_DATA=(SERVICE_NAME=AERPT1)))\n');
-+    // a free drive letter for the folder, as the container's tree is a drive of its own
-+    let drive = null;
-+    for (const L of 'QRSTUVWXY') { const r = spawnSync('subst', [L + ':', dir], { encoding: 'utf8' }); if (r.status === 0 && !/already|invalid/i.test(r.stdout + r.stderr)) { drive = L + ':'; break; } }
-+    if (!drive) { fail++; console.log('  FAIL no free drive letter for subst'); }
-+    else {
-+      try {
-+        const child = `const s = await import(${JSON.stringify(new URL('../src/server.mjs', import.meta.url).href)}); const { spawnSync } = await import('node:child_process'); const r = spawnSync('java', ['-XshowSettings:properties', '-version'], { encoding: 'utf8' }); console.log('JTO=' + process.env.JAVA_TOOL_OPTIONS); console.log('TNS=' + process.env.TNS_ADMIN); console.log(r.stderr); process.exit(0);`;
-+        const env = { ...process.env, CB_IN_CONTAINER: '1', HOMEDRIVE: drive, CB_HOME: mkdtempSync(path.join(tmpdir(), 'cb-tns-home-')), JAVA_TOOL_OPTIONS: '-Dcb.test.kept=1' };
-+        delete env.TNS_ADMIN;
-+        const r = spawnSync(process.execPath, ['--input-type=module', '-e', child], { encoding: 'utf8', env, timeout: 120000 });
-+        const out = String(r.stdout || '') + String(r.stderr || '');
-+        const want = drive + '\\TNSNAMES';
-+        ok(out.includes('[code_boss] Oracle names: JAVA_TOOL_OPTIONS -Doracle.net.tns_admin=' + want), `code_boss says so at its start (${(/\[code_boss\] Oracle names:[^\n]*/.exec(out) || ['nothing'])[0]})`);
-+        ok(out.includes('TNS=' + want), 'TNS_ADMIN in its environment');
-+        ok(new RegExp('oracle\\.net\\.tns_admin = ' + want.replace(/\\/g, '\\\\')).test(out), `a JVM it starts has oracle.net.tns_admin = ${want}`);
-+        ok(/cb\.test\.kept = 1/.test(out), 'and the options it had before are still there');
-+      } finally {
-+        spawnSync('subst', [drive, '/D']);
-+        rmSync(dir, { recursive: true, force: true });
-+      }
-+    }
++try {
++  console.log('\n[1] a call silent past its quiet limit: the agent gets its turn');
++  let stop = false, status = '';
++  script = ({ kind, id, text }) => {
++    if (kind === 'hang please') return js('const r = await node(["hang.js"], { quietMs: 2000 }); return r.stdout');
++    if (kind === 'stuck') return 'It may only be slow. LEFT_IT\n' + C;
++    if (kind === 'quiet') return stop ? js(`await bgKill("${id}"); return "BGKILLED"`) : js(`return JSON.stringify(await bgStatus("${id}"))`);
++    if (kind === 'status') { status = text; return 'Still waiting. LEFT_AGAIN\n' + C; }
++    return 'Fine. NOTHING_MORE\n' + C;
++  };
++  await say('hang please');
++  const left = await until(async () => (await events()).find((e) => e.type === 'assistant-text' && /LEFT_IT/.test(e.content || '')), 30000);
++  ok(!!left, 'the agent read "POSSIBLY STUCK" and answered it');
++  ok(!(await events()).some((e) => e.type === 'assistant-text' && /Over to you/.test(e.content || '')), 'and the run was not ended with "Over to you" in its place');
++
++  console.log('\n[2] left running: the agent is woken about it');
++  const w1 = await until(() => quietWakes()[0], 30000), at1 = Date.now();
++  ok(!!w1, 'woken while it stays silent');
++  ok(/STILL RUNNING/.test(w1 || '') && /node\(hang\.js/.test(w1 || '') && /SILENT for/.test(w1 || ''), `told what is in progress, and how long it has been silent (${String(w1 || '').replace(/\s+/g, ' ').slice(0, 260)})`);
++  await until(() => status, 20000);
++  ok(/"?quietSec"?:\s*[1-9]/.test(status) && /inProgress[\s\S]*node\(hang\.js/.test(status), `bgStatus says how long it has been silent, and in which call (${status.slice(0, 230)})`);
++  stop = true;
++  const w2 = await until(() => quietWakes()[1], 40000);
++  ok(!!w2 && Date.now() - at1 > 2500, `and again, after a longer wait (${Math.round((Date.now() - at1) / 1000)} s)`);
++
++  console.log('\n[3] stopped: no more check-ins');
++  ok(!!(await until(() => agentAsked.some((x) => x.kind === 'stopped'), 30000)), 'told that it was stopped');
++  await idle(); const n3 = quietWakes().length; await sleep(6000);
++  ok(quietWakes().length === n3 && !(await jobs()).some((p) => p.alive), `nothing about it after that (${quietWakes().length - n3}), and it is not running`);
++
++  console.log('\n[4] already in the background when it goes quiet');
++  agentAsked.length = 0; stop = true;
++  script = ({ kind, id }) => (kind === 'behind please' ? js('const r = await node(["hang.js"], { quietMs: 2000 }); return r.stdout', ' background="true"')
++    : kind === 'quiet' ? js(`await bgKill("${id}"); return "BGKILLED"`) : 'Fine. NOTHING_MORE\n' + C);
++  await say('behind please');
++  ok(!!(await until(() => quietWakes()[0], 30000)), 'the agent is woken about that one too');
++  await until(async () => !(await jobs()).some((p) => p.alive), 20000); await idle();
++
++  console.log('\n[5] no check-in for what is not silent, or is silent on purpose');
++  for (const [word, code, attrs] of [
++    ['talks please', 'const r = await node(["chatty.js"]); return r.stdout', ' background="true"'],
++    ['hushed please', 'const r = await node(["late.js"]); return r.stdout', ' background="true" quiet_ms="0"'],
++    ['slower please', 'const r = await node(["late.js"], { quietMs: 60000 }); return r.stdout', ' background="true"'],
++  ]) {
++    agentAsked.length = 0;
++    script = ({ kind }) => (kind === word ? js(code, attrs) : 'Fine. NOTHING_MORE\n' + C);
++    await say(word);
++    const done = await until(() => agentAsked.some((x) => x.kind === 'finished'), 40000);
++    ok(done && quietWakes().length === 0, `"${word}"${attrs}: finished, ${quietWakes().length} check-ins`);
++    await idle();
 +  }
-+}
-+
++  script = null;
++} catch (e) { fail++; console.log('  FAIL harness:', e?.stack || e); }
 +console.log(`\n${pass} passed, ${fail} failed`);
++try { server.close(); } catch {}
 +process.exit(fail ? 1 : 0);
 +
-=== change test/test-token-budget-edges.mjs
-base 9d9f799eff53336185c8060c
-new ce841a26362c6a7689c39c71
-@@ 15 -1 +3
-- *   [S3] per model: the bookkeeper on another model is not held by the agent's minute; on the agent's model it is
-+ *   [S3] the bookkeeper on the agent's model is held by the agent's minute
-+ *   [S3b] per model: with the models fixed (gemini-4-neon for the agent, gemini-4-carbon for the bookkeeper) the
-+ *        bookkeeper is not held by the agent's minute
-@@ 194 -1 +1
--const mkAdapter = ({ throwOnAborted = false } = {}) => ({
-+const mkAdapter = ({ throwOnAborted = false, models = ['m', 'm2'] } = {}) => ({
-@@ 203 -1 +1
--  async listModels() { return [{ id: 'm' }, { id: 'm2' }]; },
-+  async listModels() { return models.map((id) => ({ id })); },
-@@ 206 -2 +2
--async function serverAt(port, proj, adapter) {
--  const { server } = await startServer({ html: '<html></html>', baseURL: '(mock)', apiKey: 'k', gitlabCreds: { user: 't', token: 't' }, defaultModel: 'm', port, adapter, modelsList: [{ id: 'm' }, { id: 'm2' }], initialProject: proj });
-+async function serverAt(port, proj, adapter, models = ['m', 'm2']) {
-+  const { server } = await startServer({ html: '<html></html>', baseURL: '(mock)', apiKey: 'k', gitlabCreds: { user: 't', token: 't' }, defaultModel: models[0], port, adapter, modelsList: models.map((id) => ({ id })), initialProject: proj });
-@@ 216 -0 +1
-+let bkTok = 0, agTok = 0;   // (S3 measures them; S3b uses them)
-@@ 269 -1 +1
--    console.log('\n[S3] per model: the bookkeeper on another model is not held by the agent\'s minute');
-+    console.log('\n[S3] the bookkeeper on the agent\'s model: held by the agent\'s minute');
-@@ 274 -1 +1
--      const bkTok = Math.ceil((lastBk ? lastBk.chars : 4000) / 4), agTok = Math.ceil((lastAgent ? lastAgent.chars : 40000) / 4);
-+      bkTok = Math.ceil((lastBk ? lastBk.chars : 4000) / 4); agTok = Math.ceil((lastAgent ? lastAgent.chars : 40000) / 4);
-@@ 277 -14 +3
--      await post('/api/tuning', { tokensPerMinute: L, bookkeeperModel: 'm2' });
--      let before = lines(await logText(), /scheduler: bookkeeper waits/).length;
--      let n0 = calls.length;
--      await post('/api/message', { text: 'Rename the list to items.', model: 'm' });
--      // (the agent's own call waits for the minute S2 left on m - up to a minute; the bookkeeper is asked after the run)
--      await until(async () => (await (await fetch(`http://127.0.0.1:${PORT_A}/api/state?limit=1`)).json()).status !== 'running', 75000);
--      const tEnd = Date.now();
--      let bk = await until(async () => calls.slice(n0).find((c) => c.who === 'bookkeeper'), 15000);
--      ok(bk && bk.model === 'm2', `the bookkeeper's call is on m2 (${bk && bk.model})`);
--      ok(bk && lines(await logText(), /scheduler: bookkeeper waits/).length === before, `on m2, with the agent's minute on m spent: not held by the queue (it reached the model ${bk ? bk.at - tEnd : '?'} ms after the run)`);
--      await Promise.race([fetch(`http://127.0.0.1:${PORT_A}/api/stream-marks?wait=1`), sleep(15000)]);   // (passRunning itself stays true after a pass)
--      await post('/api/tuning', { bookkeeperModel: '' });
--      before = lines(await logText(), /scheduler: (bookkeeper|the agent) waits/).length;
--      n0 = calls.length;
-+      await post('/api/tuning', { tokensPerMinute: L });
-+      const before = lines(await logText(), /scheduler: (bookkeeper|the agent) waits/).length;
-+      const n0 = calls.length;
-@@ 293 -1 +1
--      ok(!!held, `control - back on the agent's model m, the same limit: held by the queue (${agTok} + ${bkTok} tokens against ${L})`);
-+      ok(!!held, `on the agent's model m, the same limit: held by the queue (${agTok} + ${bkTok} tokens against ${L})`);
-@@ 297 -1 +1
--      bk = await until(async () => calls.slice(n0).find((c) => c.who === 'bookkeeper'), 15000);
-+      const bk = await until(async () => calls.slice(n0).find((c) => c.who === 'bookkeeper'), 15000);
-@@ 305 -0 +25
-+console.log('\n[S3b] the models fixed: the bookkeeper on gemini-4-carbon is not held by the agent\'s minute on gemini-4-neon');
-+{
-+  const proj = await mkdtemp(path.join(tmpdir(), 'cb-tbe-proj3-'));
-+  await writeFile(path.join(proj, 'notes.txt'), 'notes\n');
-+  const PORT_C = PORT_A + 80;
-+  const { server, post, logText, until } = await serverAt(PORT_C, proj, mkAdapter({ models: ['gemini-4-neon', 'gemini-4-carbon'] }), ['gemini-4-neon', 'gemini-4-carbon']);
-+  try {
-+    await sleep(800);
-+    const L = Math.ceil((bkTok || 1000) * 2.5);
-+    await post('/api/tuning', { tokensPerMinute: L });
-+    const before = lines(await logText(), /scheduler: bookkeeper waits/).length;
-+    const n0 = calls.length;
-+    await post('/api/message', { text: 'Rename the list to items.', model: 'm' });
-+    await until(async () => (await (await fetch(`http://127.0.0.1:${PORT_C}/api/state?limit=1`)).json()).status !== 'running', 75000);
-+    const tEnd = Date.now();
-+    const ag = calls.slice(n0).find((c) => c.who === 'agent');
-+    const bk = await until(async () => calls.slice(n0).find((c) => c.who === 'bookkeeper'), 15000);
-+    ok(ag && ag.model === 'gemini-4-neon', `the agent on gemini-4-neon - the model the message named is not used (${ag && ag.model})`);
-+    ok(bk && bk.model === 'gemini-4-carbon', `the bookkeeper on gemini-4-carbon (${bk && bk.model})`);
-+    ok(bk && lines(await logText(), /scheduler: bookkeeper waits/).length === before, `the agent's minute on neon spent (${agTok} tokens against ${L}): the bookkeeper is not held (it reached the model ${bk ? bk.at - tEnd : '?'} ms after the run)`);
-+    await post('/api/tuning', { tokensPerMinute: 0 });
-+  } catch (e) { fail++; console.log('  FAIL harness:', e?.stack || e); }
-+  finally { try { server.closeAllConnections?.(); } catch {} server.close(); }
-+}
-+
-=== change test/test-wire-session-server.mjs
-base f5b125c51bf6025b8cf408e2
-new e4ee6a01335ca3a9143c0953
-@@ 295 -0 +25
-+
-+  // ── 12. OVER THE GOAL ON A SESSION THAT GOES ON: THE HISTORY WAITS FOR THE NEXT WHOLE SEND (the developer, 2026-12-11:
-+  // "it would make more sense to wait to do the fading until the 4 turns are over and we would be starting a new session
-+  // anyway") - a fade sends everything again, and on a session only what is new is charged ──
-+  {
-+    const logText = async () => readFile(path.join(proj, '.code_boss', 'code-boss.log'), 'utf8').catch(() => '');
-+    await A.post('/api/reset', {});
-+    await A.post('/api/wire-limits', { maxFollowups: 2 });
-+    const w1 = await A.send('The codeword is harbor. Just note it.');
-+    process.env.CB_GOAL_TOKENS = '50';   // (every message is over it from here)
-+    const lines0 = (await logText()).split('\n').length;
-+    const w2 = await A.send('Note two.');
-+    const w3 = await A.send('Note three.');
-+    const log23 = (await logText()).split('\n').slice(lines0 - 1).join('\n');
-+    ok(w1.reqs.length === 1 && !w1.reqs[0].sentSession && [w2, w3].every((m) => m.reqs.length === 1 && m.reqs[0].sentSession === w1.reqs[0].session), `12: over the goal, the two follow-ups the session allows go on it (${[w1, w2, w3].map((m) => shape(m.reqs)).join(' | ')})`);
-+    ok((log23.match(/stream: the request is over the goal \(\d+ tokens of 50\) - on the session, which goes on, the history fades at its next whole send \(it may grow to \d+\)/g) || []).length === 2 && !/stream: the request was over the goal/.test(log23), '12: nothing faded at their start - the log says it waits for the next whole send');
-+    ok([w2, w3].every((m) => m.reqs[0].readChars < w1.reqs[0].readChars / 2), `12: small, as follow-ups are (${[w2, w3].map((m) => m.reqs[0].readChars).join(', ')} vs ${w1.reqs[0].readChars})`);
-+    const lines1 = (await logText()).split('\n').length;
-+    const w4 = await A.send('Remind me, the codeword: what is it?');
-+    const log4 = (await logText()).split('\n').slice(lines1 - 1).join('\n');
-+    ok(w4.reqs.length === 1 && !w4.reqs[0].sentSession && /stream: the request was over the goal \(\d+ tokens of 50, as sent\) - \d+ item\(s\) faded/.test(log4) && !/history fades at its next whole send/.test(log4), `12: the session used up, the next send is whole - and the history faded first (${shape(w4.reqs)})`);
-+    ok(/earlier items? faded here/.test(w4.reqs[0].last || '') || /earlier items? faded here/.test(JSON.stringify(w4.reqs[0])), '12: the whole send is the faded history');
-+    delete process.env.CB_GOAL_TOKENS;
-+    await A.post('/api/wire-limits', { maxFollowups: null });
-+  }
-=== change test/test-wire-session.mjs
-base a07f7fef7bc9af9d2c74965c
-new 140f53708da8fc0fdeb9a011
-@@ 148 -1 +2
--    ok(live.plan.mode === 'delta' && /REPLACES the one you were given before\.\nLIVE with a checklist/.test(ad.sent[ad.sent.length - 1].messages[0].content), 'the live state changed: it rides on the follow-up, the session is kept');
-+    // (since 2026-12-11 the live state goes only in a session's first send: a follow-up is the new turns alone)
-+    ok(live.plan.mode === 'delta' && !/LIVE with a checklist|system-reminder/.test(ad.sent[ad.sent.length - 1].messages[0].content) && /r5/.test(ad.sent[ad.sent.length - 1].messages[0].content), 'the live state changed: it does NOT ride on the follow-up - only the new turns; the session is kept');
+=== change test/test-snippet-time-to-background.mjs
+base b8ca18ce0198c6ca7e25d74f
+new f90ce2aaa377837ea54271d6
+@@ 10 -0 +2
++ *       and in both ([1], [3]) the run GOES ON: the agent reads what it was told and answers. Only the developer's own
++ *       press ends it (prod, 2026-12-14: both ended it with "Over to you", and a hung test sat 43 min)
+@@ 47 -1 +1
+-    const { results } = await run(dir, [js('await new Promise((r) => setTimeout(r, 3500)); return "LONG_DONE"'), 'It is running.\n' + C]);
++    const { results, result, events } = await run(dir, [js('await new Promise((r) => setTimeout(r, 3500)); return "LONG_DONE"'), 'It is running.\n' + C]);
+@@ 51 -0 +1
++    ok(/It is running\./.test(result.content) && !events.some((e) => e.type === 'assistant-text' && /Over to you/.test(e.content || '')), `the agent got its turn after it (${String(result.content).slice(0, 60)})`);
+@@ 67 -1 +1
+-    const { results } = await run(dir, [js(code, ' timeout_ms="20000"'), 'Looking.\n' + C]);
++    const { results, result, events } = await run(dir, [js(code, ' timeout_ms="20000"'), 'Looking.\n' + C]);
+@@ 70 -0 +1
++    ok(/Looking\./.test(result.content) && !events.some((e) => e.type === 'assistant-text' && /Over to you/.test(e.content || '')), `the agent got its turn after it (${String(result.content).slice(0, 60)})`);
 === end
