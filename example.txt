@@ -1,339 +1,2008 @@
 code_boss chunk 1
-number 56
-made 2026-12-15T16:18:09.180Z
-message A step that goes quiet or runs long gives the agent its turn; a silent background snippet wakes the agent; tests follow the fixed models, the same call as one row, and the call log's pointer
-before 421c3f00fa525aa9ac0a24a4
-after 4d625d13fd481fb886c0ce84
-files 13
+number 58
+made 2026-12-15T23:15:19.418Z
+message Read PDFs and their tables: pdfRead and pdfTables; Run here starts on the prod box
+before 453324457f2f853d243433b1
+after da150470f11058d6bd914cd3
+files 12
 left 0
-check 92d0677df492a0ba
+check d4d2766b3cdfe8db
 
 === change scripts/build-number.txt
-base 0b293e9a7a35d17998c2e43d
-new 2cd412e51d0a84fae9c0a84e
+base f3b3cbb3140051ef3156b4a7
+new a3ef41cd288ea5f3f1c54ae4
 @@ 1 -1 +1
--3020
-+3021
+-3022
++3023
+=== change scripts/build.mjs
+base 8bc6a682f9ac84eef102ce34
+new d24949a4bc2de9648369d498
+@@ 232 -1 +1
+-import { randomUUID as _randomUUID, createHash as _createHash, createHmac as _createHmac, randomBytes as _randomBytes } from 'node:crypto';
++import { randomUUID as _randomUUID, createHash as _createHash, createHmac as _createHmac, randomBytes as _randomBytes, createCipheriv as _createCipheriv, createDecipheriv as _createDecipheriv } from 'node:crypto';
+@@ 238 -1 +1
+-const randomUUID = _randomUUID, createHash = _createHash, createHmac = _createHmac, randomBytes = _randomBytes;
++const randomUUID = _randomUUID, createHash = _createHash, createHmac = _createHmac, randomBytes = _randomBytes, createCipheriv = _createCipheriv, createDecipheriv = _createDecipheriv;
+=== change src/agent/js-eval.mjs
+base bc68970475e9f5766e81c188
+new e37bd6b1937b961034138ec9
+@@ 652 -1 +1
+-    const builtins = new Set(['search', 'read', 'open', 'readJson', 'readCsv', 'zipList', 'zipRead', 'docxRead', 'docxSearch', 'docxEdit', 'docxCreate', 'streamNext', 'streamAt', 'deployToContainer', 'restartContainer', 'rollbackContainer', 'write', 'edit', 'list', 'find', 'git', 'mvn', 'npm', 'node', 'java', 'javac', 'javap', 'curl', 'mkdir', 'copy', 'move', 'remove', 'unzip', 'clone', 'tmp', 'portInUse', 'bgStatus', 'bgLogs', 'bgKill', 'bgWait', 'bgWaitFor', 'pluginLog']);
++    const builtins = new Set(['search', 'read', 'open', 'readJson', 'readCsv', 'zipList', 'zipRead', 'pdfRead', 'pdfTables', 'docxRead', 'docxSearch', 'docxEdit', 'docxCreate', 'streamNext', 'streamAt', 'deployToContainer', 'restartContainer', 'rollbackContainer', 'write', 'edit', 'list', 'find', 'git', 'mvn', 'npm', 'node', 'java', 'javac', 'javap', 'curl', 'mkdir', 'copy', 'move', 'remove', 'unzip', 'clone', 'tmp', 'portInUse', 'bgStatus', 'bgLogs', 'bgKill', 'bgWait', 'bgWaitFor', 'pluginLog']);
+@@ 776 -0 +1
++  pdfRead: 'read', pdfTables: 'read',
 === change src/agent/minimal-worker.mjs
-base 9ad23e8c40950d0abba1c5ce
-new f1a8435474d162ec192251ce
-@@ 34 -1 +1
--import { createSnippetJob, requestRun, finishSnippetJob, killSnippetJob, describeSnippetJobs, acquireWrite, noteJobChanged } from './snippet-jobs.mjs';
-+import { createSnippetJob, requestRun, finishSnippetJob, killSnippetJob, describeSnippetJobs, acquireWrite, noteJobChanged, noteJobActivity, noteJobCall, nameJobCall, endJobCall, noteJobCallQuiet, watchJobQuiet } from './snippet-jobs.mjs';
-@@ 918 -1 +1
--        ? createSnippetJob({ key: projectDir, callId: c.id, background: truthy(c.args?.background) })
-+        ? createSnippetJob({ key: projectDir, callId: c.id, background: truthy(c.args?.background), quietMs: c.args?.quiet_ms != null && c.args.quiet_ms !== '' && Number.isFinite(Number(c.args.quiet_ms)) ? Number(c.args.quiet_ms) : null })
-@@ 938 -1 +7
--        onProgress: (chunk, meta) => { pushProgress(c.id, chunk, meta); },
-+        onProgress: (chunk, meta) => {
-+          if (job) {   // (what shows a background snippet is alive: snippet-jobs watchJobQuiet)
-+            if (chunk) noteJobActivity(job);
-+            else if (meta && meta.proc) { const ps = currentJsStep() || meta.proc.st; if (ps) noteJobCallQuiet(job, ps.step, meta.proc.quietMs); }
-+          }
-+          pushProgress(c.id, chunk, meta);
-+        },
-@@ 956 -0 +1
-+          if (job) { if (s.phase === 'start') noteJobCall(job, s.step, s.fn); else endJobCall(job, s.step); }
-@@ 989 -0 +1
-+          if (job && s.phase === 'start' && label) nameJobCall(job, s.step, `${s.fn}(${label})`);
-@@ 1416 -1 +1
--        job._toBackground = (reason) => { if (job.background) return; job.background = true; noteJobChanged(job); try { job._extendBudget?.(SNIPPET_BG_BUDGET_MS); } catch {} toBg(reason || 'developer'); };
-+        job._toBackground = (reason) => { if (job.background) return; job.background = true; noteJobChanged(job); try { job._extendBudget?.(SNIPPET_BG_BUDGET_MS); } catch {} watchJobQuiet(job, { told: reason === 'quiet' }); toBg(reason || 'developer'); };
-@@ 1453 -1 +1
--              ? `POSSIBLY STUCK, in the background as ${job.id}: a call in this snippet has printed nothing for its quiet limit, so we stopped waiting for it. It was NOT killed - it is still running (a long compile can be quiet). Look with bgStatus("${job.id}"); if it is stuck, bgKill("${job.id}"); if it is only quiet, leave it - you get its result and the full record when it finishes. Do not run it again.`
-+              ? `POSSIBLY STUCK, in the background as ${job.id}: a call in this snippet has printed nothing for its quiet limit, so we stopped waiting for it. It was NOT killed - it is still running (a long compile can be quiet). Look with bgStatus("${job.id}"); if it is stuck, bgKill("${job.id}"); if it is only quiet, leave it - you get its result and the full record when it finishes, and you are woken about it again if it stays silent. Do not run it again.`
-@@ 1456 -1 +1
--            status = 'ok'; diff = null; logPath = ''; backgroundId = job.id; if (winner === 'wait') waitingFor = job.waitingFor || ''; else backgroundedBy = 'developer';
-+            status = 'ok'; diff = null; logPath = ''; backgroundId = job.id; if (winner === 'wait') waitingFor = job.waitingFor || ''; else if (winner === 'developer') backgroundedBy = 'developer';   // ('time' and 'quiet' are code_boss's own doing: the agent reads what it was told and goes on - prod, 2026-12-14, the run ended on them as if the developer had pressed the control)
-=== change src/agent/snippet-jobs.mjs
-base d0ef59448957ae5f7d1d85a2
-new 2f636ef1671e03d8d2e77fee
-@@ 40 -0 +38
-+// A BACKGROUND SNIPPET THAT GOES SILENT (prod, 2026-12-14: `node --test` hung without printing, and nobody told the agent
-+// for 43 min - a job reached it only when it ended). Silent: no output and no call begun or ended, for its quiet limit.
-+// The handler is told at that limit, then each time the silence has doubled (5, 10, 20, 40 min) until the job shows life
-+// or ends. A handler that answers false is not for telling now (it waits on the developer's answer): asked again later.
-+const SNIPPET_QUIET_MS = Number(process.env.CB_SNIPPET_QUIET_MS) || 5 * 60 * 1000;
-+const _sjQuietFns = new Set();
-+export function addSnippetJobQuietHandler(fn) { if (typeof fn !== 'function') return () => {}; _sjQuietFns.add(fn); return () => { _sjQuietFns.delete(fn); }; }
-+/** It printed something, or a call of it began or ended. */
-+export function noteJobActivity(job) { if (job) { job.activeAt = Date.now(); job.quietTold = 0; } }
-+/** A call began: { call } is what it shows as. */
-+export function noteJobCall(job, step, call) { if (!job) return; job.open.set(step, { call: String(call), at: Date.now(), quietMs: null }); noteJobActivity(job); }
-+export function nameJobCall(job, step, call) { const o = job && job.open.get(step); if (o) o.call = String(call); }
-+export function endJobCall(job, step) { if (!job) return; job.open.delete(step); noteJobActivity(job); }
-+/** A process of that call says its own quiet limit (0 = none). */
-+export function noteJobCallQuiet(job, step, ms) { const o = job && job.open.get(step); if (o) o.quietMs = Math.max(0, Number(ms) || 0); }
-+/** How long it may be silent: the longest its running processes were given, else the snippet's own; 0 = no limit. */
-+function jobQuietLimit(job) {
-+  const given = [...job.open.values()].map((o) => o.quietMs).filter((q) => q != null);
-+  if (!given.length) return job.quietMs;
-+  return given.includes(0) ? 0 : Math.max(...given);
+base f1a8435474d162ec192251ce
+new 46a4d80d95bf7c0c2a933841
+@@ 1657 -1 +1
+-  const READ_FNS = /^(read|readJson|readCsv|open|docxRead|zipRead|search|docxSearch)$/;
++  const READ_FNS = /^(read|readJson|readCsv|open|docxRead|pdfRead|pdfTables|zipRead|search|docxSearch)$/;
+@@ 1667 -1 +1
+-          if (/^(read|readJson|readCsv|open|docxRead)$/.test(e.fn)) { const pth = arg.split(', ')[0].replace(/^"|"$/g, ''); if (pth) reads.push(pth); }
++          if (/^(read|readJson|readCsv|open|docxRead|pdfRead|pdfTables)$/.test(e.fn)) { const pth = arg.split(', ')[0].replace(/^"|"$/g, ''); if (pth) reads.push(pth); }
+=== add src/agent/pdf-layout.mjs
+new b179745e4bff2a7c493058b8
++// pdf-layout.mjs - A PDF PAGE AS TEXT AND TABLES (pdf.mjs reads the file; this reads the pages). Three steps:
++//   pdfPageMarks: the page's drawing run - every character with where it is and how big, every straight line and
++//                 filled box (a cell's border is one or the other, depending on the program that wrote it);
++//   pdfLines:     the characters as lines of text, cut where a gap is wider than a space;
++//   pdfTablesOf:  the tables - from the lines drawn around cells where there are some, else from text that lines
++//                 up in the same columns over several rows.
++// Coordinates are the page as seen: from its top-left corner, in points, with the page's rotation applied.
++// Flat-bundle scope: every top-level name here starts with pdf / Pdf / PDF_.
++import { PdfLexer, PdfName, PdfRef, PdfStream, pdfKeyword, pdfIsDict, pdfNameOf } from './pdf.mjs';
++
++// ── encodings and glyph names ────────────────────────────────────────────────────────────────────────────────────
++// (written out, not TextDecoder's: a Node without full ICU decodes windows-1252 as Latin-1, and 0x97 is no dash there)
++const pdfHighTable = (hi) => { const t = new Array(256).fill(''); for (let i = 32; i < 127; i++) t[i] = String.fromCharCode(i); for (let i = 0; i < 128; i++) t[128 + i] = hi[i] || ''; return t; };
++const PDF_WINANSI = pdfHighTable([...'\u20AC\0\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\0\u017D\0\0\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\0\u017E\u0178'].map((c) => (c === '\0' ? '' : c))
++  .concat(Array.from({ length: 96 }, (_, i) => String.fromCharCode(0xA0 + i))));
++PDF_WINANSI[0xAD] = '-'; PDF_WINANSI[0xA0] = ' ';
++const PDF_MACROMAN = pdfHighTable([...'\u00C4\u00C5\u00C7\u00C9\u00D1\u00D6\u00DC\u00E1\u00E0\u00E2\u00E4\u00E3\u00E5\u00E7\u00E9\u00E8\u00EA\u00EB\u00ED\u00EC\u00EE\u00EF\u00F1\u00F3\u00F2\u00F4\u00F6\u00F5\u00FA\u00F9\u00FB\u00FC'
++  + '\u2020\u00B0\u00A2\u00A3\u00A7\u2022\u00B6\u00DF\u00AE\u00A9\u2122\u00B4\u00A8\u2260\u00C6\u00D8\u221E\u00B1\u2264\u2265\u00A5\u00B5\u2202\u2211\u220F\u03C0\u222B\u00AA\u00BA\u03A9\u00E6\u00F8'
++  + '\u00BF\u00A1\u00AC\u221A\u0192\u2248\u2206\u00AB\u00BB\u2026\u00A0\u00C0\u00C3\u00D5\u0152\u0153\u2013\u2014\u201C\u201D\u2018\u2019\u00F7\u25CA\u00FF\u0178\u2044\u20AC\u2039\u203A\uFB01\uFB02'
++  + '\u2021\u00B7\u201A\u201E\u2030\u00C2\u00CA\u00C1\u00CB\u00C8\u00CD\u00CE\u00CF\u00CC\u00D3\u00D4\uF8FF\u00D2\u00DA\u00DB\u00D9\u0131\u02C6\u02DC\u00AF\u02D8\u02D9\u02DA\u00B8\u02DD\u02DB\u02C7']);
++const PDF_STANDARD = (() => {
++  const t = new Array(256).fill('');
++  for (let i = 32; i < 127; i++) t[i] = String.fromCharCode(i);
++  t[0x27] = '’'; t[0x60] = '‘';
++  const hi = { 0xA1: 'A1', 0xA2: 'A2', 0xA3: 'A3', 0xA4: '2044', 0xA5: 'A5', 0xA6: '192', 0xA7: 'A7', 0xA8: 'A4', 0xA9: '27', 0xAA: '201C', 0xAB: 'AB', 0xAC: '2039', 0xAD: '203A', 0xAE: 'FB01', 0xAF: 'FB02',
++    0xB1: '2013', 0xB2: '2020', 0xB3: '2021', 0xB4: 'B7', 0xB6: 'B6', 0xB7: '2022', 0xB8: '201A', 0xB9: '201E', 0xBA: '201D', 0xBB: 'BB', 0xBC: '2026', 0xBD: '2030', 0xBF: 'BF',
++    0xC1: '60', 0xC2: 'B4', 0xC3: '2C6', 0xC4: '2DC', 0xC5: 'AF', 0xC6: '2D8', 0xC7: '2D9', 0xC8: 'A8', 0xCA: '2DA', 0xCB: 'B8', 0xCD: '2DD', 0xCE: '2DB', 0xCF: '2C7', 0xD0: '2014',
++    0xE1: 'C6', 0xE3: 'AA', 0xE8: '141', 0xE9: 'D8', 0xEA: '152', 0xEB: 'BA', 0xF1: 'E6', 0xF5: '131', 0xF8: '142', 0xF9: 'F8', 0xFA: '153', 0xFB: 'DF' };
++  for (const [k, v] of Object.entries(hi)) t[k] = String.fromCodePoint(parseInt(v, 16));
++  return t;
++})();
++// THE GLYPH NAMES a font's Differences use, to their characters (the Adobe Glyph List, the part that turns up in
++// documents: Latin, punctuation, symbols, Greek). Names not here: uniXXXX / uXXXX, a ligature's parts (f_f_i), a
++// suffix dropped (a.sc), else the code as it is.
++const PDF_GLYPHS = (() => {
++  const m = new Map();
++  const add = (s) => { for (const pair of s.trim().split(/\s+/)) { const [n, h] = pair.split(':'); m.set(n, String.fromCodePoint(parseInt(h, 16))); } };
++  add(`space:20 exclam:21 quotedbl:22 numbersign:23 dollar:24 percent:25 ampersand:26 quotesingle:27 quoteright:2019 parenleft:28 parenright:29
++  asterisk:2A plus:2B comma:2C hyphen:2D period:2E slash:2F zero:30 one:31 two:32 three:33 four:34 five:35 six:36 seven:37 eight:38 nine:39
++  colon:3A semicolon:3B less:3C equal:3D greater:3E question:3F at:40 bracketleft:5B backslash:5C bracketright:5D asciicircum:5E underscore:5F
++  grave:60 quoteleft:2018 braceleft:7B bar:7C braceright:7D asciitilde:7E Euro:20AC quotesinglbase:201A florin:192 quotedblbase:201E ellipsis:2026
++  dagger:2020 daggerdbl:2021 circumflex:2C6 perthousand:2030 Scaron:160 guilsinglleft:2039 OE:152 Zcaron:17D quotedblleft:201C quotedblright:201D
++  bullet:2022 endash:2013 emdash:2014 tilde:2DC trademark:2122 scaron:161 guilsinglright:203A oe:153 zcaron:17E Ydieresis:178 exclamdown:A1
++  cent:A2 sterling:A3 currency:A4 yen:A5 brokenbar:A6 section:A7 dieresis:A8 copyright:A9 ordfeminine:AA guillemotleft:AB logicalnot:AC
++  registered:AE macron:AF degree:B0 plusminus:B1 twosuperior:B2 threesuperior:B3 acute:B4 mu:B5 paragraph:B6 periodcentered:B7 cedilla:B8
++  onesuperior:B9 ordmasculine:BA guillemotright:BB onequarter:BC onehalf:BD threequarters:BE questiondown:BF fi:FB01 fl:FB02 ff:FB00 ffi:FB03
++  ffl:FB04 dotlessi:131 dotlessj:237 Lslash:141 lslash:142 fraction:2044 minus:2212 sfthyphen:AD nbspace:A0 nonbreakingspace:A0 ring:2DA caron:2C7
++  breve:2D8 dotaccent:2D9 hungarumlaut:2DD ogonek:2DB arrowright:2192 arrowleft:2190 arrowup:2191 arrowdown:2193 arrowboth:2194 lessequal:2264
++  greaterequal:2265 notequal:2260 infinity:221E approxequal:2248 partialdiff:2202 summation:2211 product:220F radical:221A integral:222B
++  Delta:2206 Omega:2126 lozenge:25CA checkmark:2713 multiply:D7 divide:F7 Eth:D0 eth:F0 Thorn:DE thorn:FE germandbls:DF AE:C6 ae:E6
++  Oslash:D8 oslash:F8 Ccedilla:C7 ccedilla:E7 Ntilde:D1 ntilde:F1 alpha:3B1 beta:3B2 gamma:3B3 delta:3B4 epsilon:3B5 zeta:3B6 eta:3B7
++  theta:3B8 iota:3B9 kappa:3BA lambda:3BB nu:3BD xi:3BE omicron:3BF pi:3C0 rho:3C1 sigma:3C3 tau:3C4 upsilon:3C5 phi:3C6 chi:3C7 psi:3C8
++  omega:3C9 Gamma:393 Theta:398 Lambda:39B Xi:39E Pi:3A0 Sigma:3A3 Upsilon:3A5 Phi:3A6 Psi:3A8 Alpha:391 Beta:392 Epsilon:395 Zeta:396
++  Eta:397 Iota:399 Kappa:39A Mu:39C Nu:39D Omicron:39F Rho:3A1 Tau:3A4 Chi:3A7 dotmath:22C5 element:2208 periodcentered.0:B7 circlecopyrt:A9
++  angbracketleft:2329 angbracketright:232A similar:223C proportional:221D therefore:2234 perpendicular:22A5 logicaland:2227 logicalor:2228
++  intersection:2229 union:222A propersubset:2282 propersuperset:2283 reflexsubset:2286 reflexsuperset:2287 emptyset:2205 gradient:2207
++  universal:2200 existential:2203 aleph:2135 heart:2665 diamond:2666 club:2663 spade:2660 openbullet:25E6 filledbox:25A0 square:25A1
++  H22073:25A1 H18543:25AA H18551:25AB H18533:25CF circle:25CB triagup:25B2 triagdn:25BC triagrt:25BA triaglf:25C4 dotlessi.0:131`);
++  // Latin-1 letters C0-FF, by their names in order
++  const l1 = 'Agrave Aacute Acircumflex Atilde Adieresis Aring AE Ccedilla Egrave Eacute Ecircumflex Edieresis Igrave Iacute Icircumflex Idieresis Eth Ntilde Ograve Oacute Ocircumflex Otilde Odieresis multiply Oslash Ugrave Uacute Ucircumflex Udieresis Yacute Thorn germandbls agrave aacute acircumflex atilde adieresis aring ae ccedilla egrave eacute ecircumflex edieresis igrave iacute icircumflex idieresis eth ntilde ograve oacute ocircumflex otilde odieresis divide oslash ugrave uacute ucircumflex udieresis yacute thorn ydieresis'.split(' ');
++  l1.forEach((n, i) => m.set(n, String.fromCharCode(0xC0 + i)));
++  for (let c = 65; c <= 90; c++) { m.set(String.fromCharCode(c), String.fromCharCode(c)); m.set(String.fromCharCode(c + 32), String.fromCharCode(c + 32)); }
++  return m;
++})();
++/** A glyph name's text ('' when it has none we know). */
++export function pdfGlyphText(name) {
++  if (!name) return '';
++  const hit = PDF_GLYPHS.get(name);
++  if (hit !== undefined) return hit;
++  let m = /^uni([0-9A-Fa-f]{4,})$/.exec(name);
++  if (m && m[1].length % 4 === 0) { let s = ''; for (let i = 0; i < m[1].length; i += 4) s += String.fromCharCode(parseInt(m[1].slice(i, i + 4), 16)); return s; }
++  m = /^u([0-9A-Fa-f]{4,6})$/.exec(name);
++  if (m) { const cp = parseInt(m[1], 16); return cp <= 0x10FFFF ? String.fromCodePoint(cp) : ''; }
++  if (name.includes('.')) { const base = name.slice(0, name.indexOf('.')); if (base) return pdfGlyphText(base); }
++  if (name.includes('_')) return name.split('_').map(pdfGlyphText).join('');
++  return '';
 +}
-+const jobInProgress = (job) => [...job.open.values()].map((o) => ({ call: o.call, sec: Math.round((Date.now() - o.at) / 1000) }));
-+/** Watch a job that is in the background. `told`: the agent has just been told of this silence (its "POSSIBLY STUCK"). */
-+export function watchJobQuiet(job, { told = false } = {}) {
-+  if (!job || job._quietT) return;
-+  if (told) job.quietTold = 1;
-+  job._quietT = setInterval(() => {
-+    if (job.killed || job.state === 'done' || job.state === 'killed') { clearInterval(job._quietT); job._quietT = null; return; }
-+    if (job.state !== 'running') { noteJobActivity(job); return; }   // (waiting for the write slot: the one holding it is watched)
-+    const limit = jobQuietLimit(job), silent = Date.now() - job.activeAt;
-+    if (!limit || silent < limit * 2 ** job.quietTold) return;
-+    const info = { quietMs: silent, inProgress: jobInProgress(job), nextMs: limit * 2 ** (job.quietTold + 1) - silent };
-+    let wait = false;
-+    for (const f of _sjQuietFns) { try { if (f(job, info) === false) wait = true; } catch {} }
-+    if (!wait) job.quietTold++;
-+  }, Math.min(5000, Math.max(100, Math.floor(SNIPPET_QUIET_MS / 10))));
-+  job._quietT.unref?.();
++
++// THE STANDARD FONTS' WIDTHS (1/1000 em), codes 32-255 in WinAnsi order: for an old PDF that names Helvetica or Times
++// and gives no widths of its own.
++const PDF_STD_WIDTHS = {
++  'Helvetica': '278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,0,556,0,222,556,333,1000,556,556,333,1000,667,333,1000,0,611,0,0,222,222,333,333,350,556,1000,333,1000,500,333,944,0,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500',
++  'Helvetica-Bold': '278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,0,556,0,278,556,500,1000,556,556,333,1000,667,333,1000,0,611,0,0,278,278,500,500,350,556,1000,333,1000,556,333,944,0,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556',
++  'Times-Roman': '250,333,408,500,500,833,778,180,333,333,500,564,250,333,250,278,500,500,500,500,500,500,500,500,500,500,278,278,564,564,564,444,921,722,667,667,722,611,556,722,722,333,389,722,611,889,722,722,556,722,667,556,611,722,722,944,722,722,611,333,278,333,469,500,333,444,500,444,500,444,333,500,500,278,278,500,278,778,500,500,500,500,333,389,278,500,500,722,500,500,444,480,200,480,541,0,500,0,333,500,444,1000,500,500,333,1000,556,333,889,0,611,0,0,333,333,444,444,350,500,1000,333,980,389,333,722,0,444,722,250,333,500,500,500,500,200,500,333,760,276,500,564,333,760,333,400,564,300,300,333,500,453,250,333,300,310,500,750,750,750,444,722,722,722,722,722,722,889,667,611,611,611,611,333,333,333,333,722,722,722,722,722,722,722,564,722,722,722,722,722,722,556,500,444,444,444,444,444,444,667,444,444,444,444,444,278,278,278,278,500,500,500,500,500,500,500,564,500,500,500,500,500,500,500,500',
++  'Times-Bold': '250,333,555,500,500,1000,833,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,930,722,667,722,722,667,611,778,778,389,500,778,667,944,722,778,611,778,722,556,667,722,722,1000,722,722,667,333,278,333,581,500,333,500,556,444,556,444,333,500,556,278,333,556,278,833,556,500,556,556,444,389,333,556,500,722,500,500,444,394,220,394,520,0,500,0,333,500,500,1000,500,500,333,1000,556,333,1000,0,667,0,0,333,333,500,500,350,500,1000,333,1000,389,333,722,0,444,722,250,333,500,500,500,500,220,500,333,747,300,500,570,333,747,333,400,570,300,300,333,556,540,250,333,300,330,500,750,750,750,500,722,722,722,722,722,722,1000,722,667,667,667,667,389,389,389,389,722,722,778,778,778,778,778,570,778,722,722,722,722,722,611,556,500,500,500,500,500,500,722,444,444,444,444,444,278,278,278,278,500,556,500,500,500,500,500,570,500,556,556,556,556,500,556,500',
++  'Times-Italic': '250,333,420,500,500,833,778,214,333,333,500,675,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,675,675,675,500,920,611,611,667,722,611,611,722,722,333,444,667,556,833,667,722,611,722,611,500,556,722,611,833,611,556,556,389,278,389,422,500,333,500,500,444,500,444,278,500,500,278,278,444,278,722,500,500,500,500,389,389,278,500,444,667,444,444,389,400,275,400,541,0,500,0,333,500,556,889,500,500,333,1000,500,333,944,0,556,0,0,333,333,556,556,350,500,889,333,980,389,333,667,0,389,556,250,389,500,500,500,500,275,500,333,760,276,500,675,333,760,333,400,675,300,300,333,500,523,250,333,300,310,500,750,750,750,500,611,611,611,611,611,611,889,667,611,611,611,611,333,333,333,333,722,667,722,722,722,722,722,675,722,722,722,722,722,556,611,500,500,500,500,500,500,500,667,444,444,444,444,444,278,278,278,278,500,500,500,500,500,500,500,675,500,500,500,500,500,444,500,444',
++  'Times-BoldItalic': '250,389,555,500,500,833,778,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,832,667,667,667,722,667,667,722,778,389,500,667,611,889,722,722,611,722,667,556,611,722,667,889,667,611,611,333,278,333,570,500,333,500,500,444,500,444,333,500,556,278,278,500,278,778,556,500,500,500,389,389,278,556,444,667,500,444,389,348,220,348,570,0,500,0,333,500,500,1000,500,500,333,1000,556,333,944,0,611,0,0,333,333,500,500,350,500,1000,333,1000,389,333,722,0,389,611,250,389,500,500,500,500,220,500,333,747,266,500,606,333,747,333,400,570,300,300,333,576,500,250,333,300,300,500,750,750,750,500,667,667,667,667,667,667,944,667,667,667,667,667,389,389,389,389,722,722,722,722,722,722,722,570,722,722,722,722,722,611,611,500,500,500,500,500,500,500,722,444,444,444,444,444,278,278,278,278,500,556,500,500,500,500,500,570,500,556,556,556,556,444,500,444',
++};
++const PDF_STD_MAP = [[/courier/i, 'Courier'], [/(helvetica|arial).*bold|(helvetica|arial)-?b\b/i, 'Helvetica-Bold'], [/helvetica|arial|sans/i, 'Helvetica'],
++  [/times.*bold.*italic|times.*boldital/i, 'Times-BoldItalic'], [/times.*bold/i, 'Times-Bold'], [/times.*italic/i, 'Times-Italic'], [/times|roman|serif/i, 'Times-Roman']];
++const pdfStdWidthCache = new Map();
++/** A standard font's width for a character (by its text), from its name; 0 when not known. */
++function pdfStdWidth(baseFont, text) {
++  const n = String(baseFont || '').replace(/^[A-Z]{6}\+/, '');
++  let std = null;
++  for (const [re, s] of PDF_STD_MAP) if (re.test(n)) { std = s; break; }
++  if (std === 'Courier') return 600;
++  if (!std) return 0;
++  let t = pdfStdWidthCache.get(std);
++  if (!t) {
++    const ws = PDF_STD_WIDTHS[std].split(',').map(Number);
++    t = new Map(); for (let i = 0; i < ws.length; i++) { const ch = PDF_WINANSI[32 + i]; if (ch && !t.has(ch)) t.set(ch, ws[i]); }
++    pdfStdWidthCache.set(std, t);
++  }
++  return t.get(text) || t.get(text[0]) || 0;
 +}
-@@ 43 -1 +1
--export function createSnippetJob({ key, callId, background = false }) {
-+export function createSnippetJob({ key, callId, background = false, quietMs = null }) {
-@@ 50 -0 +1
-+    open: new Map(), activeAt: Date.now(), quietTold: 0, quietMs: quietMs == null ? SNIPPET_QUIET_MS : Math.max(0, Number(quietMs) || 0), _quietT: null,
-@@ 58 -1 +2
--  job.state = 'running'; job.startedAt = Date.now(); job._start(); changed(job.key);
-+  job.state = 'running'; job.startedAt = Date.now(); job.activeAt = job.startedAt; job._start(); changed(job.key);
-+  if (job.background) watchJobQuiet(job);
-@@ 112 -0 +1
-+  if (job._quietT) { clearInterval(job._quietT); job._quietT = null; }
-@@ 158 -0 +1
-+      quietMs: j.endedAt || j.state !== 'running' ? 0 : Date.now() - j.activeAt, inProgress: j.endedAt ? [] : jobInProgress(j),
-@@ 170 -0 +2
-+    + (j.quietMs >= 60000 ? `, SILENT for the last ${secs(j.quietMs)}` : '')
-+    + (j.inProgress.length ? ` — in progress: ${j.inProgress.slice(0, 4).map((o) => `${o.call} ${secs(o.sec * 1000)}`).join(', ')}` : '')
-=== change src/agent/tools.mjs
-base 533fc6aa1b3781609449d97b
-new d8f7577b3b0d5e5c2817b254
-@@ 3628 -1 +2
--    // snippet's state: running or waiting, for how long, its last calls and the files it wrote)
-+    // snippet's state: running or waiting, for how long, how long it has been silent, the calls in progress, its last
-+    // calls and the files it wrote)
-@@ 3634 -1 +1
--        return { id: j.id, snippet: true, state: j.state, background: !!j.background, runningSec: Math.round(j.runningMs / 1000), lastCalls: j.calls, filesWritten: j.files, ...(j.waitingFor ? { waitingFor: j.waitingFor } : {}), ...(j.status ? { ended: j.status } : {}) };
-+        return { id: j.id, snippet: true, state: j.state, background: !!j.background, runningSec: Math.round(j.runningMs / 1000), quietSec: Math.round(j.quietMs / 1000), inProgress: j.inProgress, lastCalls: j.calls, filesWritten: j.files, ...(j.waitingFor ? { waitingFor: j.waitingFor } : {}), ...(j.status ? { ended: j.status } : {}) };
-=== change src/agent/worker-prompt.mjs
-base fb047cfb442f1ecda879ce12
-new 401af72eebbd3c90baf080fa
-@@ 121 -1 +1
--    '  TIME: nothing long is killed - it goes to the BACKGROUND. A snippet waits in the foreground up to 10 min (or its own <js timeout_ms="…">, up to 30 min); then it carries on in the background by itself, you are told ("STILL RUNNING, in the background as js-N"), and its result reaches you when it finishes. So run a long build or test suite WHOLE, in one snippet - never split it up to stay under a limit. A call that prints NOTHING for 5 min moves its snippet to the background too ("POSSIBLY STUCK") without killing it: look with bgStatus("js-N"), stop it with bgKill("js-N") if it is stuck. Do not silence a long build (no mvn -q): its output is what shows it is alive; a step quiet on purpose gets <js quiet_ms="900000"> (0 = no quiet limit) or {quietMs}. A server, or anything that does not exit on its own, runs with {background:true}.',
-+    '  TIME: nothing long is killed - it goes to the BACKGROUND. A snippet waits in the foreground up to 10 min (or its own <js timeout_ms="…">, up to 30 min); then it carries on in the background by itself, you are told ("STILL RUNNING, in the background as js-N"), and its result reaches you when it finishes. So run a long build or test suite WHOLE, in one snippet - never split it up to stay under a limit. A call that prints NOTHING for 5 min moves its snippet to the background too ("POSSIBLY STUCK") without killing it: look with bgStatus("js-N"), stop it with bgKill("js-N") if it is stuck; left running, you are woken about it again while it stays silent. Do not silence a long build (no mvn -q): its output is what shows it is alive; a step quiet on purpose gets <js quiet_ms="900000"> (0 = no quiet limit) or {quietMs}. A server, or anything that does not exit on its own, runs with {background:true}.',
-=== change src/server.mjs
-base bdc20eaa079cbb1b40cd2967
-new c1de9b378f548855b6e86ace
-@@ 461 -1 +1
--import { backgroundSnippetCall, killSnippetJob, listSnippetJobs, setSnippetJobDoneHandler, setSnippetJobChangeHandler, addSnippetJobDoneHandler, addSnippetJobChangeHandler, snippetJobForCall } from './agent/snippet-jobs.mjs';   // the ⇱ control on a running tool row
-+import { backgroundSnippetCall, killSnippetJob, listSnippetJobs, setSnippetJobDoneHandler, setSnippetJobChangeHandler, addSnippetJobDoneHandler, addSnippetJobChangeHandler, addSnippetJobQuietHandler, snippetJobForCall } from './agent/snippet-jobs.mjs';   // the ⇱ control on a running tool row
-@@ 3045 -0 +1
-+    snippetQuiet: (fn) => _cbSrv.onClose.push(addSnippetJobQuietHandler(fn)),
-@@ 6262 -0 +15
-+  // A background snippet has gone SILENT (snippet-jobs watchJobQuiet): the agent is woken to look at it, as a background
-+  // process's check-in wakes it. Not while a question to the developer is open: the call waits for them.
-+  cbOwn.snippetQuiet((job, info) => {
-+    if (!session.activeProject || path.resolve(job.key || '') !== path.resolve(session.activeProject)) return true;
-+    if (_pendingApprovals.size) return false;
-+    const span = (ms) => (ms >= 60000 ? `${Math.round(ms / 60000)} min` : `${Math.round(ms / 1000)}s`);
-+    const doing = info.inProgress.slice(0, 5).map((o) => `${o.call} - ${span(o.sec * 1000)} so far`).join('\n');
-+    const msg = `<background-snippet id="${job.id}" status="quiet">\nBackground snippet ${job.id} is STILL RUNNING (${span(Date.now() - (job.startedAt || job.createdAt))}) and has been SILENT for ${span(info.quietMs)}: nothing printed, no call begun or finished.\n`
-+      + `--- in progress ---\n${doing || '(no call: the snippet itself is waiting on something)'}\n--- last calls that finished ---\n${job.calls.slice(-6).join('\n') || '(none)'}\n</background-snippet>\n`
-+      + `Decide whether it is stuck. If it should have finished or printed something by now, stop it - bgKill("${job.id}") - and find out why before running it another way. If it is only slow (a long compile), leave it and end your turn: its result reaches you when it finishes, and if it stays silent you are woken again in ${span(info.nextMs)}.`;
-+    // (told only if it is still silent by then: the wake waits for a run that is just ending)
-+    const send = () => { if (job.state === 'running' && !job.killed && Date.now() - job.activeAt >= info.quietMs) wakeAgent(msg, { logId: `${job.id} (silent ${span(info.quietMs)})`, again: send }); };
-+    send();
-+    return true;
-+  });
-=== change test/test-call-log.mjs
-base 22c03c44154bbb64f22368ae
-new 6cc84a87bfefe289c1dbaf66
-@@ 76 -1 +1
--  ok(rec.length < 400 && /\[1\] read\(big\.txt\)[^\n]* → ok · \d+ lines?/.test(rec) && !/END_OF_BIG|xxxx/.test(rec), `the read is in the record by its size, not its text (${rec.length} chars: ${rec.split('\n')[0]})`);
-+  ok(rec.split('\n(Every call')[0].length < 400 && /\[1\] read\(big\.txt\)[^\n]* → ok · \d+ lines?/.test(rec) && !/END_OF_BIG|xxxx/.test(rec), `the read is in the record by its size, not its text (${rec.length} chars: ${rec.split('\n')[0]})`);
-=== change test/test-plugin-panel-settings-e2e.mjs
-base 370dec2a7304b1a3b9777d0e
-new 1151c2beef5736545833c7f1
-@@ 77 -1 +1
--        plugins, normal: vis('model') && vis('settingsApiKey') && vis('settingsProject') && vis('settingsConvSize') && !vis('settingsPlugins'), stray: !!document.getElementById('modelProbeOut') || !!document.querySelector('#settingsModal .settings-actions') };
-+        plugins, normal: vis('settingsModelShown') && vis('settingsApiKey') && vis('settingsProject') && vis('settingsConvSize') && !vis('settingsPlugins'), stray: !!document.getElementById('modelProbeOut') || !!document.querySelector('#settingsModal .settings-actions') };
-=== change test/test-review-loop-edges.mjs
-base 0f8b2fb4aab1a59263b3a310
-new d02bc10f71da9dc5ee210239
-@@ 84 -3 +3
--  if (hangOld && /OLD-PLAN/.test(full.slice(full.indexOf('CHECK THE WORK IN THE MAIN CONVERSATION'), full.indexOf('WHAT TO LOOK FOR')))) { await new Promise((_, rej) => { if (signal) signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }); }); }
--  if (/STOP-PLAN|STOP-DESIGN/.test(full.slice(full.indexOf('CHECK THE WORK IN THE MAIN CONVERSATION'), full.indexOf('WHAT TO LOOK FOR')))) { await new Promise((_, rej) => { if (signal) signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }); }); }
--  if (hangReview && /HANG-PLAN/.test(full)) { await new Promise((_, rej) => { if (signal) signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }); }); }
-+  if (hangOld && /OLD-PLAN/.test(full.slice(full.indexOf('CHECK THE WORK IN THE MAIN CONVERSATION'), full.indexOf('WHAT TO LOOK FOR')))) { await new Promise((_, rej) => { if (signal && signal.aborted) return rej(new Error('aborted')); if (signal) signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }); }); }
-+  if (/STOP-PLAN|STOP-DESIGN/.test(full.slice(full.indexOf('CHECK THE WORK IN THE MAIN CONVERSATION'), full.indexOf('WHAT TO LOOK FOR')))) { await new Promise((_, rej) => { if (signal && signal.aborted) return rej(new Error('aborted')); if (signal) signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }); }); }
-+  if (hangReview && /HANG-PLAN/.test(full)) { await new Promise((_, rej) => { if (signal && signal.aborted) return rej(new Error('aborted')); if (signal) signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }); }); }
-@@ 133 -1 +1
--const settled = async (ms = 90000) => {
-+const settled = async (ms = 240000) => {
-@@ 146 -1 +2
--const post = (p, b) => fetch(B + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
-+// (409: the run that started the check has not ended yet - the page keeps such a message and sends it after; here too)
-+const post = async (p, b) => { for (let i = 0; ; i++) { const r = await fetch(B + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); if (r.status !== 409 || i >= 100) return r; await sleep(200); } };
-@@ 269 -1 +4
--  const first = opening(0), last = opening(VOL - 1);
-+  // (without the pointer to the call log under each snippet's result - its wording grew 2026-11-30 and is the same each
-+  // time; what is measured is that the checks' own steps stay out)
-+  const noPointer = (t) => t.replace(/\n\(Every call's whole result[^\n]*/g, '');
-+  const first = noPointer(opening(0)), last = noPointer(opening(VOL - 1));
-=== change test/test-side-chat.mjs
-base 54b1ae8ef77bbefbe2abcbf2
-new 5c4c5da7f8df1f6c248d24de
-@@ 7 -1 +1
--//   3. it runs on the side agents' model
-+//   3. it runs on the agent's model (the models are not chosen since 3015)
-@@ 105 -1 +3
--  ok(sm.length && sm.every((m) => m === SIDE), `the side chat runs on the side chat's model (${[...new Set(sm)].join(', ')})`);
-+  // (the models are not chosen since 3015 - the developer, 2026-12-11: "Let's make the main and side agent neon": a side
-+  // chat model set in the settings is not used; the side chat runs on the agent's model)
-+  ok(sm.length && sm.every((m) => m === MAIN), `the side chat runs on the agent's model, not the one set for it (${[...new Set(sm)].join(', ')})`);
-=== change test/test-snippet-many-calls-e2e.mjs
-base 85b265f3e500fdd368f3d162
-new e2ae5728e5eadc0b95019916
-@@ 24 -0 +2
-+await writeFile(path.join(PROJ, 'notes2.txt'), 'y\n');
-+// (two files in turn: the same call right after the one before is one row since 3012 - the developer, 2026-12-08)
-@@ 26 -1 +1
--const script = [`Counting.\n<remote-workspace><js>let n = 0; for (let k = 0; k < ${N}; k++) { await info("notes.txt"); n++; } return "MANY-DONE " + n;</js></remote-workspace>`, 'Done.\nCLOSE'];
-+const script = [`Counting.\n<remote-workspace><js>let n = 0; for (let k = 0; k < ${N}; k++) { await info(k % 2 ? "notes2.txt" : "notes.txt"); n++; } return "MANY-DONE " + n;</js></remote-workspace>`, 'Done.\nCLOSE'];
-=== add test/test-snippet-quiet-e2e.mjs
-new baf011dee818a5f23bb28012
++
++// ── CMaps (ToUnicode, and a Type0 font's encoding) ───────────────────────────────────────────────────────────────
++function pdfUtf16(buf) {
++  let s = '';
++  for (let i = 0; i + 1 < buf.length; i += 2) s += String.fromCharCode((buf[i] << 8) | buf[i + 1]);
++  if (buf.length % 2) s += String.fromCharCode(buf[buf.length - 1]);
++  return s;
++}
++const pdfCodeOf = (buf) => { let v = 0; for (const b of buf) v = v * 256 + b; return v; };
++/** { ranges: [{lo, hi, n}] (the codespace), uni: Map(n:code -> text), cid: Map/ranges } from a CMap's text. */
++export function pdfParseCMap(data) {
++  const cm = { space: [], uni: new Map(), cidMap: new Map(), cidRanges: [] };
++  if (!data) return cm;
++  const lx = new PdfLexer(data);
++  const ops = [];
++  let mode = null;
++  for (;;) {
++    const t = lx.obj();
++    if (t === null) break;
++    const kw = pdfKeyword(t);
++    if (kw === null) { ops.push(t); continue; }
++    if (/^begin(codespacerange|bfchar|bfrange|cidchar|cidrange)$/.test(kw)) { mode = kw.slice(5); ops.length = 0; continue; }
++    if (/^end(codespacerange|bfchar|bfrange|cidchar|cidrange)$/.test(kw)) {
++      if (mode === 'codespacerange') for (let i = 0; i + 1 < ops.length; i += 2) { const a = ops[i], b = ops[i + 1]; if (Buffer.isBuffer(a) && Buffer.isBuffer(b)) cm.space.push({ n: a.length, lo: pdfCodeOf(a), hi: pdfCodeOf(b) }); }
++      else if (mode === 'bfchar') for (let i = 0; i + 1 < ops.length; i += 2) { const a = ops[i], b = ops[i + 1]; if (Buffer.isBuffer(a)) cm.uni.set(a.length + ':' + pdfCodeOf(a), Buffer.isBuffer(b) ? pdfUtf16(b) : b instanceof PdfName ? pdfGlyphText(b.n) : ''); }
++      else if (mode === 'bfrange') for (let i = 0; i + 2 < ops.length; i += 3) {
++        const a = ops[i], b = ops[i + 1], d = ops[i + 2];
++        if (!Buffer.isBuffer(a) || !Buffer.isBuffer(b)) continue;
++        const lo = pdfCodeOf(a), hi = Math.min(pdfCodeOf(b), lo + 65535);
++        if (Array.isArray(d)) { for (let c = lo; c <= hi && c - lo < d.length; c++) cm.uni.set(a.length + ':' + c, Buffer.isBuffer(d[c - lo]) ? pdfUtf16(d[c - lo]) : ''); }
++        else if (Buffer.isBuffer(d)) {
++          const base = pdfUtf16(d);
++          const last = base.length ? base.charCodeAt(base.length - 1) : 0, head = base.slice(0, -1);
++          for (let c = lo; c <= hi; c++) cm.uni.set(a.length + ':' + c, head + String.fromCharCode((last + c - lo) & 0xFFFF));
++        }
++      }
++      else if (mode === 'cidchar') for (let i = 0; i + 1 < ops.length; i += 2) { const a = ops[i]; if (Buffer.isBuffer(a)) cm.cidMap.set(a.length + ':' + pdfCodeOf(a), Number(ops[i + 1]) || 0); }
++      else if (mode === 'cidrange') for (let i = 0; i + 2 < ops.length; i += 3) { const a = ops[i], b = ops[i + 1]; if (Buffer.isBuffer(a) && Buffer.isBuffer(b)) cm.cidRanges.push({ n: a.length, lo: pdfCodeOf(a), hi: pdfCodeOf(b), cid: Number(ops[i + 2]) || 0 }); }
++      mode = null; ops.length = 0; continue;
++    }
++    ops.length = 0;
++  }
++  return cm;
++}
++
++/** A Type 1 font program's own encoding ("dup 65 /A put" in its clear-text part): code -> glyph name. */
++function pdfType1Encoding(data) {
++  if (!data) return null;
++  const head = data.toString('latin1', 0, Math.min(data.length, 65536));
++  if (/\/Encoding\s+StandardEncoding\s+def/.test(head)) return null;
++  const enc = new Map();
++  const re = /dup\s+(\d+)\s*\/([^\s/\[\]{}()<>]+)\s+put/g;
++  let m;
++  while ((m = re.exec(head))) enc.set(Number(m[1]), m[2]);
++  return enc.size ? enc : null;
++}
++
++/** A TrueType font's cmap, reversed: glyph id -> text (for a font with no ToUnicode). */
++function pdfTrueTypeGlyphText(data) {
++  try {
++    if (!data || data.length < 12) return null;
++    const n = data.readUInt16BE(4);
++    let cmapOff = -1;
++    for (let i = 0; i < n; i++) { const r = 12 + i * 16; if (data.toString('latin1', r, r + 4) === 'cmap') cmapOff = data.readUInt32BE(r + 8); }
++    if (cmapOff < 0) return null;
++    const subs = data.readUInt16BE(cmapOff + 2);
++    let best = null;
++    for (let i = 0; i < subs; i++) {
++      const r = cmapOff + 4 + i * 8, pid = data.readUInt16BE(r), eid = data.readUInt16BE(r + 2), off = cmapOff + data.readUInt32BE(r + 4);
++      const fmt = data.readUInt16BE(off);
++      if (pid === 3 && (eid === 1 || eid === 10) && (fmt === 4 || fmt === 12)) best = { off, fmt };
++    }
++    if (!best) return null;
++    const out = new Map(), { off, fmt } = best;
++    if (fmt === 4) {
++      const segX2 = data.readUInt16BE(off + 6), ends = off + 14, starts = ends + segX2 + 2, deltas = starts + segX2, ros = deltas + segX2;
++      for (let s = 0; s < segX2 / 2; s++) {
++        const end = data.readUInt16BE(ends + s * 2), start = data.readUInt16BE(starts + s * 2), delta = data.readInt16BE(deltas + s * 2), ro = data.readUInt16BE(ros + s * 2);
++        for (let c = start; c <= end && c !== 0xFFFF; c++) {
++          let g;
++          if (ro === 0) g = (c + delta) & 0xFFFF;
++          else { const gi = ros + s * 2 + ro + (c - start) * 2; if (gi + 1 >= data.length) continue; g = data.readUInt16BE(gi); if (g) g = (g + delta) & 0xFFFF; }
++          if (g && !out.has(g)) out.set(g, String.fromCharCode(c >= 0xF000 && c <= 0xF0FF ? c - 0xF000 : c));
++        }
++      }
++    } else {
++      const groups = data.readUInt32BE(off + 12);
++      for (let i = 0; i < groups; i++) { const r = off + 16 + i * 12, a = data.readUInt32BE(r), b = data.readUInt32BE(r + 4), g0 = data.readUInt32BE(r + 8); for (let c = a; c <= b && c - a < 65536; c++) if (!out.has(g0 + c - a)) out.set(g0 + c - a, String.fromCodePoint(c)); }
++    }
++    return out;
++  } catch { return null; }
++}
++
++// ── fonts ────────────────────────────────────────────────────────────────────────────────────────────────────────
++export class PdfFont {
++  constructor(doc, dict) {
++    const R = (v) => doc.resolve(v);
++    this.doc = doc;
++    this.sub = pdfNameOf(R(dict.Subtype)) || 'Type1';
++    this.base = pdfNameOf(R(dict.BaseFont)) || '';
++    this.unknown = 0;
++    const tu = R(dict.ToUnicode);
++    this.toUni = tu instanceof PdfStream ? pdfParseCMap(doc.decodeStream(tu)) : null;
++    if (this.sub === 'Type0') {
++      const enc = R(dict.Encoding);
++      const desc = R((R(dict.DescendantFonts) || [])[0]) || {};
++      this.cidSub = pdfNameOf(R(desc.Subtype)) || 'CIDFontType2';
++      const encName = pdfNameOf(enc);
++      this.encCMap = enc instanceof PdfStream ? pdfParseCMap(doc.decodeStream(enc)) : null;
++      this.identity = !this.encCMap;   // Identity-H/V, and the predefined CMaps (read as two-byte codes)
++      this.vertical = encName ? /-V$/.test(encName) : false;
++      this.dw = Number(R(desc.DW)) || 1000;
++      this.cidW = new Map();
++      const W = R(desc.W);
++      if (Array.isArray(W)) {
++        for (let i = 0; i < W.length;) {
++          const a = Number(R(W[i]));
++          const b = R(W[i + 1]);
++          if (Array.isArray(b)) { b.forEach((w, k) => this.cidW.set(a + k, Number(R(w)) || 0)); i += 2; }
++          else { const hi = Number(b), w = Number(R(W[i + 2])) || 0; for (let c = a; c <= hi && c - a < 65536; c++) this.cidW.set(c, w); i += 3; }
++        }
++      }
++      if (!this.toUni || !this.toUni.uni.size) {
++        // (no ToUnicode: the embedded TrueType font's own cmap, through CIDToGIDMap)
++        const fd = R(desc.FontDescriptor) || {};
++        const ff = R(fd.FontFile2) || R(fd.FontFile3);
++        this.gidText = ff instanceof PdfStream ? pdfTrueTypeGlyphText(doc.decodeStream(ff)) : null;
++        const c2g = R(desc.CIDToGIDMap);
++        this.cid2gid = c2g instanceof PdfStream ? doc.decodeStream(c2g) : null;
++        const ord = R((R(desc.CIDSystemInfo) || {}).Ordering);
++        this.ucsOrdering = Buffer.isBuffer(ord) && /UCS/.test(ord.toString('latin1'));
++        // (a Windows core font by its glyph numbers, with no text map - unembedded, or a CFF copy with no names: those
++        // fonts keep the Macintosh glyph order, where glyphs 3-97 are the ASCII characters from space on)
++        this.macOrder = this.identity && /arial|times|courier\s*new|verdana|georgia|tahoma|trebuchet/i.test(this.base);
++      }
++      return;
++    }
++    // a simple font
++    this.first = Number(R(dict.FirstChar)) || 0;
++    this.widths = (R(dict.Widths) || []).map((w) => Number(R(w)) || 0);
++    const fd = R(dict.FontDescriptor) || {};
++    this.missing = Number(R(fd.MissingWidth)) || 0;
++    const flags = Number(R(fd.Flags)) || 0;
++    this.fm = this.sub === 'Type3' ? (R(dict.FontMatrix) || [0.001]).map((x) => Number(R(x))) : null;
++    const enc = R(dict.Encoding);
++    let baseName = pdfNameOf(enc) || (pdfIsDict(enc) ? pdfNameOf(R(enc.BaseEncoding)) : null);
++    const symbolic = (flags & 4) && !(flags & 32);
++    let table;
++    if (baseName === 'WinAnsiEncoding') table = PDF_WINANSI;
++    else if (baseName === 'MacRomanEncoding') table = PDF_MACROMAN;
++    else if (baseName === 'StandardEncoding') table = PDF_STANDARD;
++    else if (this.sub === 'TrueType') table = PDF_WINANSI;
++    else table = PDF_STANDARD;
++    this.codeText = table.slice();
++    this.codeName = new Map();
++    // (a symbolic Type 1 font with no encoding of its own in the PDF: the one in its program)
++    if (!baseName && (this.sub === 'Type1' || this.sub === 'MMType1')) {
++      const ff = R(fd.FontFile);
++      const own = ff instanceof PdfStream ? pdfType1Encoding(this.doc.decodeStream(ff)) : null;
++      if (own) for (const [c, n] of own) { const t = pdfGlyphText(n); this.codeText[c] = t; this.codeName.set(c, n); }
++    }
++    if (pdfIsDict(enc) && Array.isArray(R(enc.Differences))) {
++      let c = 0;
++      for (const x of R(enc.Differences)) {
++        const v = R(x);
++        if (typeof v === 'number') c = v;
++        else if (v instanceof PdfName) { if (c >= 0 && c < 256) { const t = pdfGlyphText(v.n); this.codeText[c] = t || (symbolic || /^(g|cid|glyph|G|c|a|uni)\d+$/i.test(v.n) ? '' : this.codeText[c]); this.codeName.set(c, v.n); } c++; }
++      }
++    }
++    if (this.sub === 'TrueType' && symbolic && (!this.toUni || !this.toUni.uni.size)) {
++      const ff = R(fd.FontFile2);
++      const g = ff instanceof PdfStream ? pdfTrueTypeGlyphText(this.doc.decodeStream(ff)) : null;
++      this.symTT = g && g.size ? g : null;
++    }
++  }
++  /** The glyphs of a string drawn in this font: [{ text, w (1/1000 of the size), space (a one-byte 32) }]. */
++  decode(bytes) {
++    const out = [];
++    if (this.sub === 'Type0') {
++      for (let i = 0; i < bytes.length;) {
++        let n = 2;
++        if (this.encCMap && this.encCMap.space.length) {
++          n = 0;
++          for (let k = 1; k <= 4 && i + k <= bytes.length && !n; k++) { const c = pdfCodeOf(bytes.subarray(i, i + k)); if (this.encCMap.space.some((r) => r.n === k && c >= r.lo && c <= r.hi)) n = k; }
++          if (!n) n = 1;
++        }
++        if (i + n > bytes.length) n = bytes.length - i;
++        const code = pdfCodeOf(bytes.subarray(i, i + n));
++        i += n;
++        let cid = code;
++        if (this.encCMap) {
++          const hit = this.encCMap.cidMap.get(n + ':' + code);
++          if (hit !== undefined) cid = hit;
++          else { const r = this.encCMap.cidRanges.find((x) => x.n === n && code >= x.lo && code <= x.hi); cid = r ? r.cid + code - r.lo : 0; }
++        }
++        let text = this.toUni ? this.toUni.uni.get(n + ':' + code) : undefined;
++        if (text === undefined && this.gidText) {
++          const gid = this.cid2gid && this.cid2gid.length >= cid * 2 + 2 ? this.cid2gid.readUInt16BE(cid * 2) : cid;
++          text = this.gidText.get(gid);
++        }
++        if (text === undefined && this.ucsOrdering) text = String.fromCharCode(code);
++        if (text === undefined && this.macOrder && cid >= 3 && cid <= 97) text = String.fromCharCode(cid + 29);
++        if (text === undefined) { this.unknown++; text = '�'; }
++        const w = this.cidW.has(cid) ? this.cidW.get(cid) : this.dw;
++        out.push({ text, w, space: n === 1 && code === 32 });
++      }
++      return out;
++    }
++    for (const code of bytes) {
++      let text = this.toUni ? this.toUni.uni.get('1:' + code) : undefined;
++      if (text === undefined && this.symTT) text = this.symTT.get(code) || undefined;
++      if (text === undefined) text = this.codeText[code];
++      if (text === undefined || (text === '' && code > 32)) {
++        if (code >= 32 && code < 127 && !this.codeName.has(code)) text = String.fromCharCode(code);
++        else { this.unknown++; text = '�'; }
++      }
++      let w;
++      const idx = code - this.first;
++      if (idx >= 0 && idx < this.widths.length) w = this.widths[idx];
++      else w = this.missing || pdfStdWidth(this.base, text) || (this.widths.length ? 0 : 500);
++      if (this.fm) w = w * this.fm[0] * 1000;
++      out.push({ text, w, space: code === 32 });
++    }
++    return out;
++  }
++}
++
++// ── the page's drawing ───────────────────────────────────────────────────────────────────────────────────────────
++const pdfMul = (a, b) => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
++const pdfApply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
++const PDF_MAX_FORM_DEPTH = 12;
++
 +/**
-+ * A PROCESS THAT HANGS WITHOUT PRINTING: THE AGENT IS TOLD, AND KEEPS BEING TOLD (prod, 2026-12-14: `node --test` hung
-+ * at 21:19 with no output; its snippet went to the background after 5 min, the run ended there with "Over to you" as if
-+ * the developer had pressed the background control, and nothing woke the agent for 43 min, until the developer asked).
-+ *
-+ *   [1] a call silent past its quiet limit: the agent gets ITS TURN, with "POSSIBLY STUCK" in front of it - the run is
-+ *       not ended, and no "Over to you" is said
-+ *   [2] it leaves the job and ends its turn: it is woken about it while it stays silent, each wait twice the last, told what is in progress
-+ *       and for how long; bgStatus says the same
-+ *   [3] it stops the job: told once that it was stopped, and no check-in after that
-+ *   [4] a snippet ALREADY in the background whose call goes quiet wakes it too (nobody was told of that one at all)
-+ *   [5] one that keeps printing, one with quiet_ms="0", and one with a longer {quietMs}: no check-in
-+ * (Past its time in the foreground - "STILL RUNNING" - the agent gets its turn too: test-snippet-time-to-background.mjs)
-+ * Run: node test/test-snippet-quiet-e2e.mjs
++ * Run a page's content: { chars: [{ t, x, y (baseline), size, w, up (upright) }], segs: [{ x0, y0, x1, y1 }] (lines
++ * drawn or thin boxes, horizontal or vertical), boxes: filled boxes, width, height, unknown (glyphs with no text),
++ * images }.
 + */
-+import { mkdtemp, writeFile } from 'node:fs/promises';
-+import { mkdtempSync } from 'node:fs';
-+import { tmpdir } from 'node:os';
++export function pdfPageMarks(doc, page, { maxOps = 4000000 } = {}) {
++  const R = (v) => doc.resolve(v);
++  const [bx0, by0, bx1, by1] = page.box, rot = page.rotate;
++  const view = (x, y) => (rot === 90 ? [y - by0, x - bx0] : rot === 180 ? [bx1 - x, y - by0] : rot === 270 ? [by1 - y, bx1 - x] : [x - bx0, by1 - y]);
++  const W = rot === 90 || rot === 270 ? by1 - by0 : bx1 - bx0, H = rot === 90 || rot === 270 ? bx1 - bx0 : by1 - by0;
++  const chars = [], segs = [], boxes = [];
++  let images = 0, ops = 0;
++  const fontCache = new Map();
++  const fontOf = (res, name) => {
++    const fonts = R(res.Font) || {};
++    const ref = fonts[name];
++    const key = ref instanceof PdfRef ? 'r' + ref.num : null;
++    if (key && fontCache.has(key)) return fontCache.get(key);
++    const d = R(ref);
++    const f = pdfIsDict(d) ? new PdfFont(doc, d) : null;
++    if (key) fontCache.set(key, f);
++    return f;
++  };
++  // (a colour is [space, ...values]; white is no ink - a line in it is no border. A separation's 1 is full ink.)
++  const white = (c) => {
++    const [k, ...v] = c;
++    if (k === 'sep') return v.length > 0 && v.every((x) => x <= 0.05);
++    if (k === 'other') return false;
++    return v.length === 1 ? v[0] >= 0.95 : v.length === 3 ? v.every((x) => x >= 0.95) : v.length === 4 ? v.every((x) => x <= 0.05) : false;
++  };
++  const spaceKind = (res, name) => {
++    if (/^Device(Gray|RGB|CMYK)$|^(G|RGB|CMYK)$/.test(name)) return 'dev';
++    if (name === 'Pattern') return 'other';
++    let cs = R((R(res.ColorSpace) || {})[name]);
++    if (Array.isArray(cs)) { const kind = pdfNameOf(R(cs[0])); if (kind === 'Separation' || kind === 'DeviceN') return 'sep'; if (kind === 'ICCBased' || kind === 'CalGray' || kind === 'CalRGB' || kind === 'Lab') return 'dev'; return 'other'; }
++    return pdfNameOf(cs) && /^Device/.test(pdfNameOf(cs)) ? 'dev' : 'other';
++  };
++  const run = (data, res, ctm0, depth) => {
++    if (!data) return;
++    let gs = { ctm: ctm0, fill: ['dev', 0], stroke: ['dev', 0], lw: 1, font: null, size: 0, tc: 0, tw: 0, th: 1, tl: 0, rise: 0 };
++    const stack = [];
++    let tm = [1, 0, 0, 1, 0, 0], tlm = [1, 0, 0, 1, 0, 0];
++    let path = [], cur = null, start = null;
++    let spaceBefore = false;
++    const lx = new PdfLexer(data);
++    const args = [];
++    const num = (i) => Number(args[i]) || 0;
++    const showText = (str) => {
++      const f = gs.font;
++      if (!f || !Buffer.isBuffer(str)) return;
++      for (const g of f.decode(str)) {
++        const trm = pdfMul([gs.size * gs.th, 0, 0, gs.size, 0, gs.rise], pdfMul(tm, gs.ctm));
++        const adv = (g.w / 1000) * gs.size;
++        const tx = (adv + gs.tc + (g.space ? gs.tw : 0)) * gs.th;
++        if (g.text && g.text !== ' ' && !/^\s+$/.test(g.text)) {
++          const [ox, oy] = view(...pdfApply(trm, 0, 0));
++          const [ex, ey] = view(...pdfApply(trm, g.w / 1000, 0));
++          const [ux, uy] = view(...pdfApply(trm, 0, 1));
++          const size = Math.hypot(ux - ox, uy - oy);
++          const dx = ex - ox, dy = ey - oy;
++          chars.push({ t: g.text, x: ox, y: oy, size, w: Math.hypot(dx, dy), up: Math.abs(dy) <= Math.abs(dx) * 0.1 && dx >= 0, sp: spaceBefore });
++          spaceBefore = false;
++        } else spaceBefore = true;   // (a space drawn: the next character starts a word, however small the gap)
++        tm = pdfMul([1, 0, 0, 1, tx, 0], tm);
++      }
++    };
++    const flushPath = (stroke, fill) => {
++      if (stroke && !white(gs.stroke)) {
++        const lw = Math.max(0.1, gs.lw * Math.hypot(gs.ctm[0], gs.ctm[1]));
++        for (const sp of path) for (let i = 1; i < sp.pts.length; i++) if (sp.pts[i - 1] && sp.pts[i]) addSeg(sp.pts[i - 1], sp.pts[i], lw);   // (a curve's piece - after a null - is no border)
++      }
++      if (fill && !white(gs.fill)) {
++        for (const sp of path) {
++          const box = pdfRectOf(sp.pts);
++          if (!box) continue;
++          const [x0, y0, x1, y1] = box;
++          if (x1 - x0 <= 2.5 || y1 - y0 <= 2.5) {
++            if (x1 - x0 >= y1 - y0) segs.push({ x0, y0: (y0 + y1) / 2, x1, y1: (y0 + y1) / 2, w: y1 - y0 });
++            else segs.push({ x0: (x0 + x1) / 2, y0, x1: (x0 + x1) / 2, y1, w: x1 - x0 });
++          } else boxes.push({ x0, y0, x1, y1 });
++        }
++      }
++      path = []; cur = null; start = null;
++    };
++    const addSeg = (a, b, w) => {
++      if (Math.abs(a[1] - b[1]) < 1) segs.push({ x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: (a[1] + b[1]) / 2, y1: (a[1] + b[1]) / 2, w });
++      else if (Math.abs(a[0] - b[0]) < 1) segs.push({ x0: (a[0] + b[0]) / 2, x1: (a[0] + b[0]) / 2, y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), w });
++    };
++    const pt = (x, y) => view(...pdfApply(gs.ctm, x, y));
++    for (;;) {
++      if (++ops > maxOps) break;
++      const t = lx.obj();
++      if (t === null) break;
++      const op = pdfKeyword(t);
++      if (op === null) { args.push(t); continue; }
++      switch (op) {
++        case 'q': stack.push({ ...gs }); break;
++        case 'Q': if (stack.length) gs = stack.pop(); break;
++        case 'cm': gs.ctm = pdfMul(args.slice(0, 6).map(Number), gs.ctm); break;
++        case 'w': gs.lw = num(0); break;
++        case 'g': gs.fill = ['dev', num(0)]; break;
++        case 'G': gs.stroke = ['dev', num(0)]; break;
++        case 'rg': gs.fill = ['dev', num(0), num(1), num(2)]; break;
++        case 'RG': gs.stroke = ['dev', num(0), num(1), num(2)]; break;
++        case 'k': gs.fill = ['dev', num(0), num(1), num(2), num(3)]; break;
++        case 'K': gs.stroke = ['dev', num(0), num(1), num(2), num(3)]; break;
++        case 'sc': case 'scn': gs.fill = [gs.fill[0], ...args.filter((a) => typeof a === 'number')]; break;
++        case 'SC': case 'SCN': gs.stroke = [gs.stroke[0], ...args.filter((a) => typeof a === 'number')]; break;
++        case 'cs': gs.fill = [args[0] instanceof PdfName ? spaceKind(res, args[0].n) : 'other', 0]; break;
++        case 'CS': gs.stroke = [args[0] instanceof PdfName ? spaceKind(res, args[0].n) : 'other', 0]; break;
++        case 'm': cur = pt(num(0), num(1)); start = cur; path.push({ pts: [cur] }); break;
++        case 'l': { const p = pt(num(0), num(1)); if (!path.length) path.push({ pts: [p] }); else path[path.length - 1].pts.push(p); cur = p; break; }
++        case 'c': case 'v': case 'y': { const n = op === 'c' ? 4 : 2; const p = pt(num(n), num(n + 1)); if (path.length) path[path.length - 1].curve = true; cur = p; if (path.length) path[path.length - 1].pts.push(null, p); break; }
++        case 'h': if (path.length && start) path[path.length - 1].pts.push(start); break;
++        case 're': { const x = num(0), y = num(1), w = num(2), h = num(3); const a = pt(x, y), b = pt(x + w, y), c = pt(x + w, y + h), d = pt(x, y + h); path.push({ pts: [a, b, c, d, a], rect: true }); break; }
++        case 'S': case 's': flushPath(true, false); break;
++        case 'f': case 'F': case 'f*': flushPath(false, true); break;
++        case 'B': case 'B*': case 'b': case 'b*': flushPath(true, true); break;
++        case 'n': path = []; cur = null; break;
++        case 'BT': tm = [1, 0, 0, 1, 0, 0]; tlm = [1, 0, 0, 1, 0, 0]; spaceBefore = false; break;
++        case 'Tf': { gs.font = fontOf(res, args[0] instanceof PdfName ? args[0].n : ''); gs.size = num(1); break; }
++        case 'Tc': gs.tc = num(0); break;
++        case 'Tw': gs.tw = num(0); break;
++        case 'Tz': gs.th = num(0) / 100; break;
++        case 'TL': gs.tl = num(0); break;
++        case 'Ts': gs.rise = num(0); break;
++        case 'Td': tlm = pdfMul([1, 0, 0, 1, num(0), num(1)], tlm); tm = tlm; break;
++        case 'TD': gs.tl = -num(1); tlm = pdfMul([1, 0, 0, 1, num(0), num(1)], tlm); tm = tlm; break;
++        case 'Tm': tlm = args.slice(0, 6).map(Number); tm = tlm; break;
++        case 'T*': tlm = pdfMul([1, 0, 0, 1, 0, -gs.tl], tlm); tm = tlm; break;
++        case 'Tj': showText(args[0]); break;
++        case "'": tlm = pdfMul([1, 0, 0, 1, 0, -gs.tl], tlm); tm = tlm; showText(args[0]); break;
++        case '"': gs.tw = num(0); gs.tc = num(1); tlm = pdfMul([1, 0, 0, 1, 0, -gs.tl], tlm); tm = tlm; showText(args[2]); break;
++        case 'TJ': for (const x of Array.isArray(args[0]) ? args[0] : []) { if (typeof x === 'number') tm = pdfMul([1, 0, 0, 1, (-x / 1000) * gs.size * gs.th, 0], tm); else showText(x); } break;
++        case 'Do': {
++          const xo = R((R(res.XObject) || {})[args[0] instanceof PdfName ? args[0].n : '']);
++          if (xo instanceof PdfStream) {
++            const st = pdfNameOf(R(xo.dict.Subtype));
++            if (st === 'Image') images++;
++            else if (st === 'Form' && depth < PDF_MAX_FORM_DEPTH) {
++              const m = (R(xo.dict.Matrix) || [1, 0, 0, 1, 0, 0]).map((v) => Number(R(v)) || 0);
++              const saved = gs;
++              gs = { ...gs };
++              run(doc.decodeStream(xo), R(xo.dict.Resources) || res, pdfMul(m, gs.ctm), depth + 1);
++              gs = saved;
++            }
++          }
++          break;
++        }
++        case 'BI': {
++          // an inline image: its dictionary, then its bytes up to EI
++          for (;;) { const k = lx.tok(); if (k === null || pdfKeyword(k) === 'ID') break; }
++          const b = lx.b; let i = lx.p + 1;
++          while (i < lx.end - 1 && !(b[i] === 69 && b[i + 1] === 73 && (i === 0 || b[i - 1] <= 32) && (i + 2 >= lx.end || b[i + 2] <= 32))) i++;
++          lx.p = i + 2; images++;
++          break;
++        }
++        default: break;
++      }
++      args.length = 0;
++    }
++  };
++  const contents = R(page.dict.Contents);
++  const parts = (Array.isArray(contents) ? contents.map(R) : [contents]).filter((s) => s instanceof PdfStream).map((s) => doc.decodeStream(s)).filter(Boolean);
++  // (the parts are one stream: an operator may be split across them)
++  run(Buffer.concat(parts.flatMap((p) => [p, Buffer.from('\n')])), page.resources, [1, 0, 0, 1, 0, 0], 0);
++  // ANNOTATIONS as drawn: a filled-in form's values, a comment box over a scan - each its appearance stream, fitted
++  // to its rectangle (not a hidden one, a pop-up, or a link)
++  const annots = R(page.dict.Annots);
++  for (const a of Array.isArray(annots) ? annots.slice(0, 2000) : []) {
++    const an = R(a);
++    if (!pdfIsDict(an) || ((Number(R(an.F)) || 0) & 34) || /^(Popup|Link)$/.test(pdfNameOf(R(an.Subtype)) || '')) continue;
++    let ap = R((R(an.AP) || {}).N);
++    if (pdfIsDict(ap) && !(ap instanceof PdfStream)) ap = R(ap[pdfNameOf(R(an.AS)) || 'Off']);
++    const rect = (R(an.Rect) || []).map((v) => Number(R(v)) || 0);
++    if (!(ap instanceof PdfStream) || rect.length < 4) continue;
++    const bb = (R(ap.dict.BBox) || [0, 0, 1, 1]).map((v) => Number(R(v)) || 0);
++    const M = (R(ap.dict.Matrix) || [1, 0, 0, 1, 0, 0]).map((v) => Number(R(v)) || 0);
++    const cs = [[bb[0], bb[1]], [bb[2], bb[1]], [bb[0], bb[3]], [bb[2], bb[3]]].map(([x, y]) => pdfApply(M, x, y));
++    const X0 = Math.min(...cs.map((c) => c[0])), X1 = Math.max(...cs.map((c) => c[0])), Y0 = Math.min(...cs.map((c) => c[1])), Y1 = Math.max(...cs.map((c) => c[1]));
++    if (X1 - X0 < 0.01 || Y1 - Y0 < 0.01) continue;
++    const rx0 = Math.min(rect[0], rect[2]), ry0 = Math.min(rect[1], rect[3]), sx = (Math.abs(rect[2] - rect[0])) / (X1 - X0), sy = (Math.abs(rect[3] - rect[1])) / (Y1 - Y0);
++    run(doc.decodeStream(ap), R(ap.dict.Resources) || page.resources, pdfMul(M, [sx, 0, 0, sy, rx0 - X0 * sx, ry0 - Y0 * sy]), 1);
++  }
++  let unknown = 0; for (const f of fontCache.values()) if (f) unknown += f.unknown;
++  return { chars, segs, boxes, width: W, height: H, unknown, images };
++}
++
++/** An axis-aligned box drawn as a path (a re, or four lines): [x0, y0, x1, y1] or null. */
++function pdfRectOf(pts) {
++  const p = pts.filter(Boolean);
++  if (p.length < 4 || p.length > 5 || pts.includes(null)) return null;
++  const xs = [...new Set(p.map((q) => Math.round(q[0] * 10)))], ys = [...new Set(p.map((q) => Math.round(q[1] * 10)))];
++  if (xs.length > 2 || ys.length > 2) return null;
++  const X = p.map((q) => q[0]), Y = p.map((q) => q[1]);
++  return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)];
++}
++
++// ── lines and words ──────────────────────────────────────────────────────────────────────────────────────────────
++const pdfMedian = (a) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
++
++/** Characters as lines: [{ y, size, x0, x1, words: [{ t, x0, x1, size }] }], top to bottom. Upright text only. */
++export function pdfLinesOf(chars) {
++  const cs = chars.filter((c) => c.up && c.size > 0.5);
++  cs.sort((a, b) => a.y - b.y || a.x - b.x);
++  const lines = [];
++  for (const c of cs) {
++    let ln = null;
++    for (let i = lines.length - 1; i >= 0 && i >= lines.length - 4; i--) { const l = lines[i]; if (Math.abs(c.y - l.y) <= 0.35 * Math.max(c.size, l.size)) { ln = l; break; } }
++    if (!ln) { ln = { y: c.y, size: c.size, chars: [] }; lines.push(ln); }
++    ln.chars.push(c);
++    if (c.size > ln.size) ln.size = c.size;
++  }
++  const out = [];
++  for (const l of lines) {
++    l.chars.sort((a, b) => a.x - b.x);
++    // (a character drawn twice in the same place - fake bold, a shadow - once)
++    const kept = [];
++    for (const c of l.chars) { const p = kept[kept.length - 1]; if (p && p.t === c.t && Math.abs(p.x - c.x) < 0.6 && Math.abs(p.y - c.y) < 0.6) continue; kept.push(c); }
++    const words = [];
++    let w = null;
++    for (const c of kept) {
++      const gap = w ? c.x - w.x1 : 0;
++      if (w && !c.sp && gap <= 0.15 * c.size && gap >= -0.5 * c.size) { w.t += c.t; w.x1 = Math.max(w.x1, c.x + c.w); }
++      else { w = { t: c.t, x0: c.x, x1: c.x + c.w, size: c.size, y: c.y }; words.push(w); }
++    }
++    const ys = kept.map((c) => c.y);
++    out.push({ y: pdfMedian(ys), size: pdfMedian(kept.map((c) => c.size)), x0: Math.min(...words.map((x) => x.x0)), x1: Math.max(...words.map((x) => x.x1)), words });
++  }
++  out.sort((a, b) => a.y - b.y || a.x0 - b.x0);
++  return out;
++}
++/** Words as text: one space between words, three where the gap is wide (a column's worth). */
++function pdfWordsText(words, wide = Infinity) {
++  let s = '', prev = null;
++  for (const w of words) { if (prev) s += w.x0 - prev.x1 > wide * w.size ? '   ' : ' '; s += w.t; prev = w; }
++  return s;
++}
++
++// ── ruled tables ─────────────────────────────────────────────────────────────────────────────────────────────────
++const PDF_SNAP = 2.5;
++function pdfEdges(segs, boxes) {
++  const h = [], v = [];
++  const add = (x0, y0, x1, y1) => { if (Math.abs(y1 - y0) < 0.01) { if (x1 - x0 > 1) h.push({ a: x0, b: x1, at: y0 }); } else if (Math.abs(x1 - x0) < 0.01) { if (y1 - y0 > 1) v.push({ a: y0, b: y1, at: x0 }); } };
++  for (const s of segs) add(s.x0, s.y0, s.x1, s.y1);
++  for (const b of boxes) { add(b.x0, b.y0, b.x1, b.y0); add(b.x0, b.y1, b.x1, b.y1); add(b.x0, b.y0, b.x0, b.y1); add(b.x1, b.y0, b.x1, b.y1); }
++  const snapJoin = (es) => {
++    es.sort((p, q) => p.at - q.at);
++    const groups = [];
++    for (const e of es) { const g = groups[groups.length - 1]; if (g && e.at - g.first <= PDF_SNAP) g.list.push(e); else groups.push({ first: e.at, list: [e] }); }
++    const out = [];
++    for (const g of groups) {
++      const at = g.list.reduce((s, e) => s + e.at, 0) / g.list.length;
++      const parts = g.list.map((e) => ({ a: e.a, b: e.b })).sort((p, q) => p.a - q.a);
++      let cur = null;
++      for (const p of parts) { if (cur && p.a <= cur.b + PDF_SNAP) cur.b = Math.max(cur.b, p.b); else { cur = { a: p.a, b: p.b, at }; out.push(cur); } }
++    }
++    return out;
++  };
++  // (a piece shorter than a few points, once joined, is a drawing's detail, not a cell's side)
++  const H = snapJoin(h).filter((e) => e.b - e.a >= 4), V = snapJoin(v).filter((e) => e.b - e.a >= 4);
++  // A TABLE WITH NO OUTSIDE BORDER (common in government and journal tables: rules across, column lines inside only):
++  // where rules end together, an edge is supposed there, so the first and last columns are cells too. Only for rules
++  // that already cross a drawn column line - two page rules that start at the margin make no table.
++  // Only an OPEN end counts (no drawn line meets the rule there), and only rules that cross a drawn line across them;
++  // the rules are taken in runs that a drawn line joins, so two tables at the same margin are not made one.
++  const S = PDF_SNAP;
++  const meets = (at, pos, es) => es.some((e) => Math.abs(e.at - pos) <= S && at >= e.a - S && at <= e.b + S);
++  const crossing = (r, es) => es.filter((e) => e.at > r.a + S && e.at < r.b - S && r.at >= e.a - S && r.at <= e.b + S);
++  const suppose = (rules, across, minRun, out) => {
++    for (const end of ['a', 'b']) {
++      const open = rules.filter((r) => r.b - r.a > 3 * S && !meets(r.at, r[end], across) && crossing(r, across).length).sort((p, q) => p[end] - q[end]);
++      for (let i = 0; i < open.length;) {
++        let j = i; while (j + 1 < open.length && open[j + 1][end] - open[i][end] <= S) j++;
++        const g = open.slice(i, j + 1).sort((p, q) => p.at - q.at);
++        i = j + 1;
++        let run = [g[0]];
++        const flush = () => {
++          if (run.length >= minRun) {
++            const at = run.reduce((t, e) => t + e[end], 0) / run.length, lo = run[0].at, hi = run[run.length - 1].at;
++            if (hi - lo >= 4) out.push({ a: lo, b: hi, at, virtual: true });
++          }
++        };
++        for (let k = 1; k < g.length; k++) {
++          const p = g[k - 1], q = g[k];
++          const joined = crossing(p, across).some((e) => e.a <= p.at + S && e.b >= q.at - S && e.at > q.a + S && e.at < q.b - S);
++          if (joined) run.push(q); else { flush(); run = [q]; }
++        }
++        flush();
++      }
++    }
++  };
++  const vAdd = [], hAdd = [];
++  suppose(H, V, 2, vAdd);
++  suppose(V, H, 3, hAdd);
++  return { h: H.concat(hAdd), v: V.concat(vAdd) };
++}
++/** Cells from crossing lines (each the smallest box whose four corners are crossings joined by lines), grouped into tables. */
++function pdfRuledGrids(segs, boxes) {
++  const { h, v } = pdfEdges(segs, boxes);
++  if (h.length < 2 || v.length < 2 || h.length * v.length > 4000000) return [];
++  const T = PDF_SNAP;
++  const pts = new Map();   // "x|y" -> { x, y, h: Set, v: Set }
++  const byX = new Map(), byY = new Map();
++  h.forEach((he, hi) => v.forEach((ve, vi) => {
++    if (ve.at >= he.a - T && ve.at <= he.b + T && he.at >= ve.a - T && he.at <= ve.b + T) {
++      const k = ve.at + '|' + he.at;
++      let p = pts.get(k);
++      if (!p) { p = { x: ve.at, y: he.at, h: new Set(), v: new Set() }; pts.set(k, p); (byX.get(ve.at) || byX.set(ve.at, []).get(ve.at)).push(p); (byY.get(he.at) || byY.set(he.at, []).get(he.at)).push(p); }
++      p.h.add(hi); p.v.add(vi);
++    }
++  }));
++  for (const l of byX.values()) l.sort((a, b) => a.y - b.y);
++  for (const l of byY.values()) l.sort((a, b) => a.x - b.x);
++  const share = (a, b) => { for (const x of a) if (b.has(x)) return true; return false; };
++  const cells = [];
++  for (const p of pts.values()) {
++    const below = byX.get(p.x).filter((q) => q.y > p.y + 0.5 && share(p.v, q.v));
++    const right = byY.get(p.y).filter((q) => q.x > p.x + 0.5 && share(p.h, q.h));
++    let found = null;
++    for (const b of below) {
++      for (const r of right) {
++        const c = pts.get(r.x + '|' + b.y);
++        if (c && share(c.v, r.v) && share(c.h, b.h)) { found = { x0: p.x, y0: p.y, x1: r.x, y1: b.y }; break; }
++      }
++      if (found) break;
++    }
++    if (found) cells.push(found);
++  }
++  // tables: cells that share a corner
++  const parent = cells.map((_, i) => i);
++  const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
++  const corner = new Map();
++  cells.forEach((c, i) => { for (const k of [c.x0 + '|' + c.y0, c.x1 + '|' + c.y0, c.x0 + '|' + c.y1, c.x1 + '|' + c.y1]) { if (corner.has(k)) parent[find(i)] = find(corner.get(k)); else corner.set(k, i); } });
++  const groups = new Map();
++  cells.forEach((c, i) => { const r = find(i); (groups.get(r) || groups.set(r, []).get(r)).push(c); });
++  return [...groups.values()];
++}
++const pdfInBox = (c, b, pad = 1) => { const cx = c.x + c.w / 2, cy = c.y - c.size * 0.3; return cx >= b.x0 - pad && cx <= b.x1 + pad && cy >= b.y0 - pad && cy <= b.y1 + pad; };
++// (dot leaders - "Aluminum ........" - are no part of a cell's text)
++const pdfClean = (t) => t.replace(/\s*(?:\.\s*){4,}/g, ' ').replace(/\s+/g, ' ').trim();
++const pdfCellText = (chars) => pdfClean(pdfLinesOf(chars).map((l) => pdfWordsText(l.words)).join(' '));
++
++/** A grid of cells as a table: { x0, y0, x1, y1, rows: [[text | null (inside a merged cell)]], ruled: true }. */
++function pdfGridTable(cells, chars) {
++  const xs = [...new Set(cells.flatMap((c) => [c.x0, c.x1]))].sort((a, b) => a - b);
++  const ys = [...new Set(cells.flatMap((c) => [c.y0, c.y1]))].sort((a, b) => a - b);
++  const rows = Array.from({ length: ys.length - 1 }, () => Array(xs.length - 1).fill(null));
++  const filled = Array.from({ length: ys.length - 1 }, () => Array(xs.length - 1).fill(false));
++  const box = { x0: xs[0], y0: ys[0], x1: xs[xs.length - 1], y1: ys[ys.length - 1] };
++  const inside = chars.filter((c) => c.up && pdfInBox(c, box));
++  const at = cells.map((c) => ({ ...c, r0: ys.indexOf(c.y0), r1: ys.indexOf(c.y1), c0: xs.indexOf(c.x0), c1: xs.indexOf(c.x1), chars: inside.filter((ch) => pdfInBox(ch, c, 0.5)) }));
++  for (const c of at) {
++    rows[c.r0][c.c0] = pdfCellText(c.chars);
++    for (let r = c.r0; r < c.r1; r++) for (let k = c.c0; k < c.c1; k++) filled[r][k] = true;
++  }
++  // (a position no cell covers - a table with a missing border - is an empty cell, not a merged one)
++  for (let r = 0; r < rows.length; r++) for (let k = 0; k < rows[r].length; k++) if (!filled[r][k] && rows[r][k] === null) rows[r][k] = '';
++  // ROWS WITH NO RULE BETWEEN THEM (a ruled header over a body that is not): one band of cells holding several rows.
++  // It is split at the first column's lines, when another column has lines level with them - a cell that only wraps
++  // (one column with several lines, the rest one) is left as it is.
++  const out = [];
++  for (let r = 0; r < rows.length; r++) {
++    const band = at.filter((c) => c.r0 === r).sort((a, b) => a.c0 - b.c0);
++    // (not the first band: a header whose words wrap in every column is one row)
++    const sub = r > 0 && band.length >= 2 && band.every((c) => c.r1 === r + 1) ? pdfSplitBand(band, xs.length - 1) : null;
++    if (sub) out.push(...sub); else out.push(rows[r]);
++  }
++  return { ...box, rows: out, ruled: true, chars: inside };
++}
++
++function pdfSplitBand(band, ncol) {
++  const ls = band.map((c) => pdfLinesOf(c.chars));
++  // the rows' lines: the column with the most lines that others line up with (the first column may be one merged cell)
++  let best = null;
++  ls.forEach((key, ki) => {
++    if (key.length < 2) return;
++    const level = (l) => key.some((k) => Math.abs(k.y - l.y) <= 0.5 * l.size);
++    const agree = ls.filter((l, i) => i !== ki && l.length >= 2 && l.filter(level).length >= Math.max(2, l.length * 0.5)).length;
++    if (agree && (!best || key.length > best.key.length || (key.length === best.key.length && agree > best.agree))) best = { key, agree };
++  });
++  if (!best) return null;
++  const keys = best.key.map((l) => l.y);
++  const sub = keys.map(() => Array(ncol).fill(null));
++  band.forEach((c, i) => {
++    const parts = keys.map(() => []);
++    for (const l of ls[i]) { let k = 0; while (k + 1 < keys.length && keys[k + 1] <= l.y + 0.4 * l.size) k++; parts[k].push(l); }
++    // (a cell with one line beside rows of several: it spans them - its text in the first, the rest inside it)
++    const spans = ls[i].length === 1 && keys.length > 1;
++    parts.forEach((p, k) => { sub[k][c.c0] = spans ? (k === 0 ? pdfClean(pdfWordsText(ls[i][0].words)) : null) : pdfClean(p.map((l) => pdfWordsText(l.words)).join(' ')); });
++  });
++  return sub;
++}
++
++// ── tables with no lines: text that lines up ─────────────────────────────────────────────────────────────────────
++/** Where columns are, in a run of lines: the gaps no word crosses, wide in most rows. [{ a, b }] left to right. */
++function pdfGutters(lines, size) {
++  const ws = lines.flatMap((l) => l.words).sort((a, b) => a.x0 - b.x0);
++  if (!ws.length) return [];
++  const gaps = [];
++  let end = ws[0].x1;
++  for (const w of ws) { if (w.x0 - end >= 0.15 * size) gaps.push({ a: end, b: w.x0 }); end = Math.max(end, w.x1); }
++  return gaps.filter((g) => {
++    let both = 0, wide = 0, fair = 0, clear = 0;
++    for (const l of lines) {
++      const left = l.words.filter((w) => w.x1 <= g.a + 0.01), right = l.words.filter((w) => w.x0 >= g.b - 0.01);
++      if (!left.length || !right.length) continue;
++      both++;
++      const local = (Math.min(...right.map((w) => w.x0)) - Math.max(...left.map((w) => w.x1))) / l.size;
++      if (local >= 0.45) wide++;
++      if (local >= 0.3) fair++;
++      if (local >= 0.8) clear++;
++    }
++    // wide in most rows; or (columns fitted tight, as Excel does) wider than a word space in every row and clearly
++    // wide in one - the header, usually
++    return both >= 2 && (wide >= Math.max(2, both * 0.5) || (fair === both && clear >= 1));
++  });
++}
++const pdfSegCount = (l) => { let n = 1; for (let i = 1; i < l.words.length; i++) if (l.words[i].x0 - l.words[i - 1].x1 >= 0.5 * l.size) n++; return n; };
++
++function pdfStreamTables(lines) {
++  const out = [];
++  // (a caption - "Table 2", "Figure 3." - is no row: it ends a run)
++  const caption = lines.map((l) => /^(Table|Figure|Fig\.|Exhibit|Chart)\s*[\dIVX]+\b/i.test(l.words.map((w) => w.t).join(' ')));
++  const tab = lines.map((l, k) => !caption[k] && pdfSegCount(l) >= 2);
++  let i = 0;
++  while (i < lines.length) {
++    if (!tab[i]) { i++; continue; }
++    // a run: lines with columns, one line without allowed between them (a wrapped cell), close together
++    let j = i;
++    const pitchOk = (a, b) => lines[b].y - lines[a].y <= 3.2 * Math.max(lines[a].size, lines[b].size);
++    while (j + 1 < lines.length && pitchOk(j, j + 1) && (tab[j + 1] || (!caption[j + 1] && j + 2 < lines.length && tab[j + 2] && pitchOk(j + 1, j + 2)))) j++;
++    const run = lines.slice(i, j + 1);
++    const t = run.filter((_, k) => tab[i + k]).length >= 2 ? pdfStreamTable(run, run.filter((_, k) => tab[i + k])) : null;
++    if (t) out.push(t);
++    i = j + 1;
++  }
++  return out;
++}
++function pdfStreamTable(run, tabular) {
++  const size = pdfMedian(run.map((l) => l.size));
++  const gut = pdfGutters(tabular, size);
++  if (!gut.length) return null;
++  const col = (w) => { const c = (w.x0 + w.x1) / 2; let k = 0; while (k < gut.length && c > gut[k].a) k++; return k; };
++  const ncol = gut.length + 1;
++  const rows = [];
++  let prev = null;
++  for (const l of run) {
++    const cells = Array(ncol).fill(null).map(() => []);
++    for (const w of l.words) cells[col(w)].push(w);
++    const used = cells.filter((c) => c.length).length;
++    // a line that only goes on with cells above it: one column, or the first column empty and close under the row above
++    const cont = prev && l.y - prev.y <= 1.6 * l.size && (used === 1 && !cells[0].length || (!cells[0].length && used < ncol));
++    if (cont && rows.length) { const r = rows[rows.length - 1]; cells.forEach((c, k) => { if (c.length) r[k].push(...c); }); }
++    else rows.push(cells);
++    prev = l;
++  }
++  const text = rows.map((r) => r.map((c) => pdfClean(pdfWordsText(c))));
++  if (text.length < 3) return null;
++  // WHAT A TABLE WITH NO LINES MUST LOOK LIKE - text that merely lines up (a letterhead, an address block, prose
++  // beside a figure) is far commoner than such a table, and a wrong table is worse than plain lines:
++  const flat = text.flat(), filled = flat.filter(Boolean);
++  if (filled.length < 0.6 * flat.length) return null;                                  // mostly filled in
++  if (text.filter((r) => r.filter(Boolean).length >= 2).length < 3) return null;       // three rows with two cells
++  const chars = filled.join('');
++  if ((chars.match(/\uFFFD/g) || []).length > 0.2 * chars.length) return null;          // readable
++  const lens = filled.map((c) => c.length).sort((a, b) => a - b);
++  if (lens[lens.length >> 1] > 24 || lens.filter((n) => n > 40).length > 0.2 * lens.length) return null;   // short cells
++  // two columns: one of them data (numbers, dates, amounts, codes) in most rows below the first
++  const dataLike = (c) => /^[\s$€£¥(+\-−–]*[\d.,:/%]+[\d.,:/%)\s]*[A-Za-z%]{0,3}$|^\$|^[A-Z]{1,4}[-\d]+[\w-]*$/.test(c);
++  const dataCol = (k) => text.slice(1).filter((r) => r[k] && dataLike(r[k])).length >= Math.max(2, 0.6 * (text.length - 1));
++  const hasData = Array.from({ length: ncol }, (_, k) => k).some(dataCol);
++  if (ncol === 2 && !hasData) return null;
++  // prose set justified in a narrow column lines up by chance; its cells start in mid-sentence, in lower case
++  const alpha = filled.filter((c) => /^\p{L}/u.test(c));
++  if (alpha.length && alpha.filter((c) => /^\p{Ll}/u.test(c)).length > 0.4 * alpha.length) return null;
++  // all words, no figures: rows enough, cells short
++  if (!hasData && (text.length < 4 || lens[lens.length >> 1] > 16)) return null;
++  // two columns of long text is a page laid out in columns, not a table
++  const cellsN = text.flat().filter(Boolean);
++  const words = cellsN.reduce((s, c) => s + c.split(' ').length, 0) / Math.max(1, cellsN.length);
++  if (ncol === 2 && words > 5) return null;
++  if (words > 12) return null;
++  // (lines of prose side by side - a page in columns - are long cells nearly everywhere)
++  if (cellsN.filter((c) => c.split(' ').length >= 4).length > cellsN.length * 0.5 && words > 3.5) return null;
++  // (every row but the first with one cell only is a list, not a table)
++  if (text.filter((r) => r.filter(Boolean).length >= 2).length < 2) return null;
++  const all = run.flatMap((l) => l.words);
++  return { x0: Math.min(...all.map((w) => w.x0)), y0: Math.min(...run.map((l) => l.y - l.size)), x1: Math.max(...all.map((w) => w.x1)), y1: Math.max(...run.map((l) => l.y)) + 2, rows: text, ruled: false, lines: run };
++}
++
++// ── the page ──────────────────────────────────────────────────────────────────────────────────────────────────────
++/** A page set in two columns (a journal, a newsletter): the x of the gap between them, else null. The gap must be
++ *  clear in nearly every line that has text on both sides of it, and those sides must read as prose - a table's
++ *  columns are short. */
++function pdfGutterX(lines, width) {
++  if (lines.length < 8) return null;
++  let best = null;
++  for (let x = width * 0.3; x <= width * 0.7; x += 2) {
++    let cross = 0, split = 0, lenL = 0, lenR = 0;
++    for (const l of lines) {
++      if (l.words.some((w) => w.x0 < x && w.x1 > x)) { cross++; continue; }
++      const L = l.words.filter((w) => w.x1 <= x), R = l.words.filter((w) => w.x0 >= x);
++      if (L.length && R.length) { split++; lenL += pdfWordsText(L).length; lenR += pdfWordsText(R).length; }
++    }
++    if (split < Math.max(6, 0.3 * lines.length) || cross > 0.12 * (cross + split)) continue;
++    if (lenL / split < 25 || lenR / split < 25) continue;
++    if (!best || split > best.split || (split === best.split && cross < best.cross)) best = { x, split, cross, from: x, to: x };
++    else if (best && split === best.split && cross === best.cross && x - best.to <= 2) best.to = x;
++  }
++  return best ? (best.from + best.to) / 2 : null;
++}
++const pdfLinePart = (l, words) => ({ y: l.y, size: l.size, x0: Math.min(...words.map((w) => w.x0)), x1: Math.max(...words.map((w) => w.x1)), words });
++/** Lines and tables in reading order, as regions [{ lines, tables }]: on a page in two columns, the left column down
++ *  to the next thing that spans both (a title, a wide table), then the right column, then that thing. */
++function pdfRegions(lines, tables, width) {
++  const gx = pdfGutterX(lines, width);
++  if (gx === null) return [{ lines, tables }];
++  const things = [];
++  for (const l of lines) {
++    if (l.words.some((w) => w.x0 < gx && w.x1 > gx)) { things.push({ side: 'X', top: l.y - l.size, line: l }); continue; }
++    const L = l.words.filter((w) => w.x1 <= gx), R = l.words.filter((w) => w.x0 >= gx);
++    if (L.length) things.push({ side: 'L', top: l.y - l.size, line: pdfLinePart(l, L) });
++    if (R.length) things.push({ side: 'R', top: l.y - l.size, line: pdfLinePart(l, R) });
++  }
++  for (const t of tables) things.push({ side: t.x0 < gx - 4 && t.x1 > gx + 4 ? 'X' : t.x1 <= gx + 4 ? 'L' : 'R', top: t.y0, table: t });
++  things.sort((a, b) => a.top - b.top);
++  const regions = [];
++  let cur = { L: { lines: [], tables: [] }, R: { lines: [], tables: [] } };
++  const put = (r, th) => (th.line ? r.lines.push(th.line) : r.tables.push(th.table));
++  const flush = () => { for (const k of ['L', 'R']) if (cur[k].lines.length || cur[k].tables.length) regions.push(cur[k]); cur = { L: { lines: [], tables: [] }, R: { lines: [], tables: [] } }; };
++  for (const th of things) {
++    if (th.side !== 'X') { put(cur[th.side], th); continue; }
++    flush();
++    const last = regions[regions.length - 1];
++    if (last && last.wide) put(last, th); else { const r = { lines: [], tables: [], wide: true }; put(r, th); regions.push(r); }
++  }
++  flush();
++  return regions;
++}
++
++/**
++ * A page as { width, height, items (in reading order: { line } or { table }), tables, notes }. A table is
++ * { x0, y0, x1, y1, rows: [[text | null]], ruled } - null is a place inside a merged cell.
++ */
++export function pdfPageLayout(doc, page, opts = {}) {
++  const m = pdfPageMarks(doc, page, opts);
++  const notes = [];
++  const ruled = [];
++  for (const cells of pdfRuledGrids(m.segs, m.boxes)) {
++    if (cells.length < 2) continue;
++    const t = pdfGridTable(cells, m.chars);
++    if (!t.rows.flat().some((x) => x)) continue;
++    // (a drawing - a diagram's lines, a form's boxes - is a grid of mostly empty cells, its words cut by the lines)
++    const places = t.rows.flat().filter((x) => x !== null);
++    if (places.length > 12 && places.filter(Boolean).length < 0.25 * places.length) continue;
++    // (a grid with one column ruled in rows - the columns not drawn - or one row: the text says where the rest are)
++    if (t.rows[0].length === 1 || t.rows.length === 1) {
++      const ls = pdfLinesOf(t.chars);
++      const st = ls.length >= 2 ? pdfStreamTables(ls)[0] : null;
++      if (st && st.rows[0].length > t.rows[0].length && st.lines.length >= ls.length - 1) { ruled.push({ ...t, rows: st.rows, ruled: true }); continue; }
++      if (t.rows.length * t.rows[0].length < 2) continue;
++    }
++    ruled.push(t);
++  }
++  const taken = new Set(ruled.flatMap((t) => t.chars));
++  const lines = pdfLinesOf(m.chars.filter((c) => !taken.has(c)));
++  const items = [], tables = [];
++  for (const r of pdfRegions(lines, ruled, m.width)) {
++    const found = pdfStreamTables(r.lines);
++    const used = new Set(found.flatMap((t) => t.lines));
++    const here = [...r.tables, ...found].map((t) => ({ top: t.y0, table: t })).concat(r.lines.filter((l) => !used.has(l)).map((l) => ({ top: l.y - l.size, line: l })));
++    here.sort((a, b) => a.top - b.top);
++    for (const it of here) { if (it.table) { tables.push(it.table); items.push({ table: it.table }); } else items.push({ line: it.line }); }
++  }
++  for (const t of tables) { delete t.chars; delete t.lines; }
++  if (!m.chars.length) notes.push(m.images ? 'no text on this page - it is an image (a scan); its text cannot be read without OCR' : 'no text on this page');
++  if (m.unknown) notes.push(`${m.unknown} character(s) in a font with no way back to text, shown as \uFFFD`);
++  const rotated = m.chars.filter((c) => !c.up).length;
++  if (rotated) notes.push(`${rotated} character(s) of rotated text left out`);
++  return { width: m.width, height: m.height, items, tables, notes };
++}
++
++/** A line of the page as text (three spaces where the gap is a column's worth). */
++export const pdfLineText = (l) => pdfWordsText(l.words, 1.5);
++
++/** A table as text: one row a line, cells between | (a cell inside a merged one is empty). */
++export function pdfTableText(t) {
++  const esc = (s) => String(s == null ? '' : s).replace(/\|/g, '\\|');
++  return t.rows.map((r) => '| ' + r.map(esc).join(' | ') + ' |').join('\n');
++}
++
+=== add src/agent/pdf-read.mjs
+new 5eaf6d34ae073b31047899b8
++// pdf-read.mjs - PDFs FOR THE AGENT: pdfRead (the pages as text, tables as | grids) and pdfTables (the tables as
++// rows). Pure Node, no program and no package (the developer, 2026-12-15: "for pdfs we would just need to read
++// tables"); pdf.mjs reads the file, pdf-layout.mjs the pages. A scanned page is an image - no text without OCR - and
++// it says so.
++// Flat-bundle scope: every top-level name here starts with pdf / Pdf / PDF_.
++import { readFile, stat } from 'node:fs/promises';
++import { PdfDoc } from './pdf.mjs';
++import { pdfPageLayout, pdfTableText, pdfLineText } from './pdf-layout.mjs';
++
++const PDF_MAX_BYTES = 256 * 1048576;
++const PDF_PAGES_AT_ONCE = 200;
++// the last few documents read, by path, size and time: pdfRead then pdfTables on one file reads it once
++const pdfCache = new Map();
++const PDF_CACHE_N = 3;
++
++/** "3", "2-5", "1,4,9-12", 7, [1, 3]: page numbers (1-based) in order, within 1..n. Throws on nonsense. */
++export function pdfPageList(spec, n) {
++  if (spec == null || spec === '' || spec === 'all') return Array.from({ length: n }, (_, i) => i + 1);
++  const parts = Array.isArray(spec) ? spec.map(String) : String(spec).split(',');
++  const out = [];
++  for (const raw of parts) {
++    const p = raw.trim();
++    if (!p) continue;
++    const m = /^(\d+)\s*(?:-\s*(\d*))?$/.exec(p);
++    if (!m) throw new Error(`pages: "${p}" is not a page or a range - e.g. 3, "2-5", "1,4,9-12" or "10-" (to the end)`);
++    const a = Number(m[1]), b = m[2] === undefined ? a : m[2] === '' ? n : Number(m[2]);
++    if (a < 1 || b < a) throw new Error(`pages: "${p}" - pages count from 1, and a range runs low to high`);
++    if (a > n) throw new Error(`pages: "${p}" - the document has ${n} page${n === 1 ? '' : 's'}`);
++    for (let i = a; i <= Math.min(b, n); i++) if (!out.includes(i)) out.push(i);
++  }
++  if (!out.length) throw new Error('pages: no page named');
++  return out;
++}
++
++async function pdfOpen(abs, password) {
++  const s = await stat(abs);
++  if (!s.isFile()) throw new Error('it is not a file');
++  if (s.size > PDF_MAX_BYTES) throw new Error(`${(s.size / 1048576).toFixed(0)} MB is more than it reads (${PDF_MAX_BYTES / 1048576} MB)`);
++  const key = `${abs}|${s.size}|${s.mtimeMs}|${password || ''}`;
++  let hit = pdfCache.get(key);
++  if (!hit) {
++    const doc = new PdfDoc(await readFile(abs), { password: password == null ? '' : String(password) });
++    hit = { doc, pages: doc.pages(), layouts: new Map() };
++    pdfCache.set(key, hit);
++    while (pdfCache.size > PDF_CACHE_N) pdfCache.delete(pdfCache.keys().next().value);
++  } else { pdfCache.delete(key); pdfCache.set(key, hit); }
++  return hit;
++}
++async function pdfLayoutOf(hit, n) {
++  let L = hit.layouts.get(n);
++  if (!L) {
++    // (a page at a time, the event loop let go between them: a long document does not hold up the server)
++    await new Promise((r) => setImmediate(r));
++    try { L = pdfPageLayout(hit.doc, hit.pages[n - 1]); }
++    catch (e) { L = { items: [], tables: [], notes: [`this page could not be read: ${e && e.message ? e.message : e}`] }; }
++    hit.layouts.set(n, L);
++  }
++  return L;
++}
++function pdfPagesWanted(hit, spec, fnName) {
++  const n = hit.pages.length;
++  let want = pdfPageList(spec, n);
++  let more = '';
++  if (want.length > PDF_PAGES_AT_ONCE) {
++    const rest = want.slice(PDF_PAGES_AT_ONCE);
++    want = want.slice(0, PDF_PAGES_AT_ONCE);
++    more = `pages ${rest[0]}-${rest[rest.length - 1]} not read in this call (${PDF_PAGES_AT_ONCE} pages a call): ${fnName}(path, { pages: "${rest[0]}-${Math.min(rest[0] + PDF_PAGES_AT_ONCE - 1, rest[rest.length - 1])}" })`;
++  }
++  return { want, more, n };
++}
++const pdfPlural = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
++
++/** The pages as a listing: text in reading order, each table where it stands as a | grid. */
++export async function pdfReadListing(abs, display, opt = {}) {
++  const hit = await pdfOpen(abs, opt.password);
++  const { want, more, n } = pdfPagesWanted(hit, opt.pages, 'pdfRead');
++  const out = [];
++  let tables = 0;
++  const notes = hit.doc.notes || [];
++  for (const p of want) {
++    const L = await pdfLayoutOf(hit, p);
++    out.push(`--- page ${p} ---`);
++    let k = 0;
++    for (const it of L.items) {
++      if (it.line) { out.push(pdfLineText(it.line)); continue; }
++      const t = it.table;
++      k++; tables++;
++      out.push(`[table ${p}.${k}: ${pdfPlural(t.rows.length, 'row')} x ${pdfPlural(t.rows[0].length, 'column')}${t.ruled ? '' : ', no lines drawn - found by how its text lines up'}]`);
++      out.push(pdfTableText(t));
++      out.push(`[end of table ${p}.${k}]`);
++    }
++    for (const note of L.notes) out.push(`(${note})`);
++  }
++  const head = `${display}: ${pdfPlural(n, 'page')}${want.length < n ? `, page${want.length === 1 ? '' : 's'} ${pdfRanges(want)} here` : ''}; ${pdfPlural(tables, 'table')}${tables ? ' (as | grids: an empty place beside a filled one is inside a merged cell; pdfTables(path) gives them as rows)' : ''}`;
++  return [head, ...notes.map((x) => `(${x})`), ...out, ...(more ? [more] : [])].join('\n');
++}
++
++/** The tables as data: [{ page, table, ruled, columns, rows: [{ column: text }] }]. */
++export async function pdfTablesData(abs, display, opt = {}) {
++  const hit = await pdfOpen(abs, opt.password);
++  const { want, more, n } = pdfPagesWanted(hit, opt.pages, 'pdfTables');
++  const tables = [];
++  for (const p of want) {
++    const L = await pdfLayoutOf(hit, p);
++    L.tables.forEach((t, i) => {
++      const grid = t.rows.map((r) => r.map((c) => (c == null ? '' : c)));
++      const header = opt.header === false ? null : grid[0];
++      const columns = [];
++      const width = grid[0].length;
++      for (let k = 0; k < width; k++) {
++        let name = header ? String(header[k] || '').trim() : '';
++        // (a header cell left empty under a merged one takes that one's name, with its place: "2025 (2)")
++        if (header && !name) { let j = k - 1; while (j >= 0 && !String(header[j] || '').trim()) j--; if (j >= 0 && t.rows[0][k] === null) name = `${String(header[j]).trim()} (${k - j + 1})`; }
++        if (!name) name = `column ${k + 1}`;
++        let u = name, c = 2;
++        while (columns.includes(u)) u = `${name} (${c++})`;
++        columns.push(u);
++      }
++      const body = header ? grid.slice(1) : grid;
++      tables.push({ page: p, table: i + 1, ruled: !!t.ruled, columns, rows: body.map((r) => Object.fromEntries(columns.map((c, k) => [c, r[k] == null ? '' : r[k]]))) });
++    });
++  }
++  const res = { path: display, pages: n, read: pdfRanges(want), tables };
++  if (more) res.more = more;
++  const notes = [...(hit.doc.notes || [])];
++  for (const p of want) for (const x of (await pdfLayoutOf(hit, p)).notes) if (/image|could not|no way back/.test(x)) notes.push(`page ${p}: ${x}`);
++  if (notes.length) res.notes = notes;
++  return res;
++}
++
++function pdfRanges(list) {
++  const s = [...list].sort((a, b) => a - b), out = [];
++  for (let i = 0; i < s.length;) { let j = i; while (j + 1 < s.length && s[j + 1] === s[j] + 1) j++; out.push(i === j ? `${s[i]}` : `${s[i]}-${s[j]}`); i = j + 1; }
++  return out.join(',');
++}
++
+=== add src/agent/pdf.mjs
+new b72743378abe79b06d819946
++// pdf.mjs - READING PDFs, TABLES FIRST, WITH NOTHING BUT NODE (the developer, 2026-12-15: "for pdfs we would just need
++// to read tables ... build it as a tool like the docx tools"; no dependencies).
++//
++// What it reads: the file's objects (classic xref tables, xref and object streams, incremental updates, a damaged
++// table rebuilt by scanning), the usual compression (Flate with predictors, LZW, ASCIIHex, ASCII85, RunLength), the
++// standard password security with an empty user password (RC4, AES-128, AES-256 - "secured" PDFs that open without
++// a password), the fonts' character codes to Unicode (ToUnicode maps, encodings and their Differences, a Type 1
++// font's own encoding) and their widths, and each page's drawing: where every character is and every line and box.
++//
++// What it makes of that (pdfPageLayout): the text in lines, and the TABLES - ruled ones from the lines drawn around
++// their cells (merged cells kept as spans), and ones with no lines from text that lines up in columns over several
++// rows. What it cannot read, it says: a scanned page with no text in it, a font with no way back to Unicode, a
++// document that needs a password.
++//
++// Flat-bundle scope: every top-level name here starts with pdf / Pdf / PDF_.
++import zlib from 'node:zlib';
++import { createHash, createCipheriv, createDecipheriv } from 'node:crypto';
++
++// ── objects ──────────────────────────────────────────────────────────────────────────────────────────────────────
++export class PdfName { constructor(n) { this.n = n; } }
++export class PdfRef { constructor(num, gen) { this.num = num; this.gen = gen; } }
++export class PdfStream { constructor(dict, raw, num = 0, gen = 0) { this.dict = dict; this.raw = raw; this.num = num; this.gen = gen; } }
++const PDF_CMD = Symbol('cmd');
++const pdfIsDict = (v) => !!v && typeof v === 'object' && v.constructor === Object && !v[PDF_CMD];
++const pdfNameOf = (v) => (v instanceof PdfName ? v.n : null);
++/** A content stream's operator word, or null when the token is an operand. */
++export const pdfKeyword = (t) => (t && typeof t === 'object' && t[PDF_CMD] !== undefined ? t[PDF_CMD] : null);
++export { pdfIsDict, pdfNameOf };
++
++const PDF_WS = new Uint8Array(256); for (const c of [0, 9, 10, 12, 13, 32]) PDF_WS[c] = 1;
++const PDF_DELIM = new Uint8Array(256); for (const c of '()<>[]{}/%') PDF_DELIM[c.charCodeAt(0)] = 1;
++
++/** A tokenizer and object reader over a Buffer, from `pos`. */
++export class PdfLexer {
++  constructor(buf, pos = 0, end = buf.length) { this.b = buf; this.p = pos; this.end = end; this.back = []; }
++  skip() {
++    const b = this.b;
++    for (;;) {
++      while (this.p < this.end && PDF_WS[b[this.p]]) this.p++;
++      if (this.p < this.end && b[this.p] === 37) { while (this.p < this.end && b[this.p] !== 10 && b[this.p] !== 13) this.p++; continue; }
++      return;
++    }
++  }
++  /** The next token: a number, a PdfName, a Buffer (string), or { [PDF_CMD]: word } ('[', ']', '<<', '>>', keywords). null at the end. */
++  tok() {
++    if (this.back.length) return this.back.pop();
++    this.skip();
++    const b = this.b;
++    if (this.p >= this.end) return null;
++    const c = b[this.p];
++    if (c === 40) return this.litString();
++    if (c === 60) {
++      if (b[this.p + 1] === 60) { this.p += 2; return { [PDF_CMD]: '<<' }; }
++      return this.hexString();
++    }
++    if (c === 62 && b[this.p + 1] === 62) { this.p += 2; return { [PDF_CMD]: '>>' }; }
++    if (c === 91 || c === 93 || c === 123 || c === 125) { this.p++; return { [PDF_CMD]: String.fromCharCode(c) }; }
++    if (c === 47) {
++      let s = this.p + 1, out = '';
++      let i = s;
++      while (i < this.end && !PDF_WS[b[i]] && !PDF_DELIM[b[i]]) i++;
++      const raw = b.toString('latin1', s, i);
++      out = raw.includes('#') ? raw.replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))) : raw;
++      this.p = i;
++      return new PdfName(out);
++    }
++    let i = this.p;
++    while (i < this.end && !PDF_WS[b[i]] && !PDF_DELIM[b[i]]) i++;
++    if (i === this.p) { this.p++; return { [PDF_CMD]: String.fromCharCode(c) }; }   // a stray delimiter (')' or '>')
++    const w = b.toString('latin1', this.p, i);
++    this.p = i;
++    if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(w)) return Number(w);
++    if (/^[+-]?\d*\.?\d*[+-]\d*$/.test(w) || /^--?\d/.test(w)) { const n = parseFloat(w.replace(/^--/, '-')); if (Number.isFinite(n)) return n; }   // (malformed numbers some producers write)
++    return { [PDF_CMD]: w };
++  }
++  unget(t) { this.back.push(t); }
++  litString() {
++    const b = this.b; let i = this.p + 1, depth = 1; const out = [];
++    while (i < this.end) {
++      const c = b[i++];
++      if (c === 92) {
++        const n = b[i++];
++        if (n === 110) out.push(10); else if (n === 114) out.push(13); else if (n === 116) out.push(9); else if (n === 98) out.push(8); else if (n === 102) out.push(12);
++        else if (n === 13) { if (b[i] === 10) i++; }
++        else if (n === 10) { /* a line continued */ }
++        else if (n >= 48 && n <= 55) { let v = n - 48; for (let k = 0; k < 2 && b[i] >= 48 && b[i] <= 55; k++) v = v * 8 + (b[i++] - 48); out.push(v & 255); }
++        else if (n !== undefined) out.push(n);
++      } else if (c === 40) { depth++; out.push(c); }
++      else if (c === 41) { if (--depth === 0) break; out.push(c); }
++      else out.push(c);
++    }
++    this.p = i;
++    return Buffer.from(out);
++  }
++  hexString() {
++    const b = this.b; let i = this.p + 1; let hex = '';
++    while (i < this.end && b[i] !== 62) { const c = b[i++]; if (!PDF_WS[c]) hex += String.fromCharCode(c); }
++    this.p = i + 1;
++    if (hex.length % 2) hex += '0';
++    return Buffer.from(hex.replace(/[^0-9a-fA-F]/g, '0'), 'hex');
++  }
++  /** One whole object: dictionaries, arrays and references put together. */
++  obj() {
++    const t = this.tok();
++    if (t === null) return null;
++    if (typeof t === 'number') {
++      if (Number.isInteger(t) && t >= 0) {
++        const t2 = this.tok();
++        if (typeof t2 === 'number' && Number.isInteger(t2)) {
++          const t3 = this.tok();
++          if (t3 && t3[PDF_CMD] === 'R') return new PdfRef(t, t2);
++          if (t3 !== null) this.unget(t3);
++        }
++        if (t2 !== null) this.unget(t2);
++      }
++      return t;
++    }
++    if (t && t[PDF_CMD] !== undefined) {
++      const w = t[PDF_CMD];
++      if (w === '<<') {
++        const d = {};
++        for (;;) {
++          const k = this.tok();
++          if (k === null || (k[PDF_CMD] === '>>')) break;
++          if (!(k instanceof PdfName)) continue;   // (junk in a dictionary: skipped)
++          const v = this.obj();
++          if (v && v[PDF_CMD] === '>>') break;
++          d[k.n] = v;
++        }
++        return d;
++      }
++      if (w === '[') {
++        const a = [];
++        for (;;) {
++          const v = this.obj();
++          if (v === null || (v && v[PDF_CMD] === ']')) break;
++          a.push(v);
++        }
++        return a;
++      }
++      if (w === 'true') return true;
++      if (w === 'false') return false;
++      if (w === 'null') return null;
++      return t;   // a keyword: the caller decides
++    }
++    return t;   // a name or a string
++  }
++}
++
++// ── filters ──────────────────────────────────────────────────────────────────────────────────────────────────────
++function pdfInflate(data) {
++  try { return zlib.inflateSync(data); } catch { /* below */ }
++  // (a stream cut short or with junk after it: what inflates of it)
++  try { return zlib.inflateSync(data, { finishFlush: zlib.constants.Z_SYNC_FLUSH }); } catch { /* below */ }
++  try { return zlib.inflateRawSync(data.subarray(2), { finishFlush: zlib.constants.Z_SYNC_FLUSH }); } catch { return Buffer.alloc(0); }
++}
++function pdfPredict(data, parms) {
++  const pred = Number(parms && parms.Predictor) || 1;
++  if (pred < 2) return data;
++  const colors = Number(parms.Colors) || 1, bpc = Number(parms.BitsPerComponent) || 8, cols = Number(parms.Columns) || 1;
++  const bpp = Math.max(1, Math.ceil(colors * bpc / 8)), rowLen = Math.ceil(colors * bpc * cols / 8);
++  if (pred === 2) {   // TIFF, 8-bit only
++    const out = Buffer.from(data);
++    if (bpc === 8) for (let r = 0; r + rowLen <= out.length; r += rowLen) for (let i = bpp; i < rowLen; i++) out[r + i] = (out[r + i] + out[r + i - bpp]) & 255;
++    return out;
++  }
++  const out = Buffer.alloc(Math.floor(data.length / (rowLen + 1)) * rowLen);
++  let prev = Buffer.alloc(rowLen);
++  for (let r = 0, o = 0; r + rowLen + 1 <= data.length; r += rowLen + 1, o += rowLen) {
++    const ft = data[r], row = out.subarray(o, o + rowLen);
++    data.copy(row, 0, r + 1, r + 1 + rowLen);
++    for (let i = 0; i < rowLen; i++) {
++      const a = i >= bpp ? row[i - bpp] : 0, up = prev[i], c = i >= bpp ? prev[i - bpp] : 0;
++      if (ft === 1) row[i] = (row[i] + a) & 255;
++      else if (ft === 2) row[i] = (row[i] + up) & 255;
++      else if (ft === 3) row[i] = (row[i] + ((a + up) >> 1)) & 255;
++      else if (ft === 4) { const p = a + up - c, pa = Math.abs(p - a), pb = Math.abs(p - up), pc = Math.abs(p - c); row[i] = (row[i] + (pa <= pb && pa <= pc ? a : pb <= pc ? up : c)) & 255; }
++    }
++    prev = row;
++  }
++  return out;
++}
++function pdfLzw(data, early = 1) {
++  const out = []; let dict = [], bits = 9, buf = 0, nb = 0, prev = null;
++  const reset = () => { dict = []; for (let i = 0; i < 256; i++) dict.push([i]); dict.push(null, null); bits = 9; };
++  reset();
++  for (let i = 0; i < data.length; i++) {
++    buf = (buf << 8) | data[i]; nb += 8;
++    while (nb >= bits) {
++      const code = (buf >> (nb - bits)) & ((1 << bits) - 1); nb -= bits; buf &= (1 << nb) - 1;
++      if (code === 256) { reset(); prev = null; continue; }
++      if (code === 257) return Buffer.from(out);
++      let entry = code < dict.length && dict[code] ? dict[code] : prev ? [...prev, prev[0]] : null;
++      if (!entry) return Buffer.from(out);
++      for (const x of entry) out.push(x);
++      if (prev) dict.push([...prev, entry[0]]);
++      prev = entry;
++      if (dict.length + early >= (1 << bits) && bits < 12) bits++;
++    }
++  }
++  return Buffer.from(out);
++}
++function pdfAscii85(data) {
++  const s = data.toString('latin1').replace(/\s+/g, '').replace(/^<~/, '').replace(/~>.*$/s, '');
++  const out = []; let grp = [];
++  for (const ch of s) {
++    if (ch === 'z' && !grp.length) { out.push(0, 0, 0, 0); continue; }
++    grp.push(ch.charCodeAt(0) - 33);
++    if (grp.length === 5) { let v = 0; for (const g of grp) v = v * 85 + g; out.push((v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255); grp = []; }
++  }
++  if (grp.length > 1) { const n = grp.length; while (grp.length < 5) grp.push(84); let v = 0; for (const g of grp) v = v * 85 + g; const b4 = [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]; out.push(...b4.slice(0, n - 1)); }
++  return Buffer.from(out);
++}
++function pdfRunLength(data) {
++  const out = [];
++  for (let i = 0; i < data.length;) {
++    const n = data[i++];
++    if (n === 128) break;
++    if (n < 128) { for (let k = 0; k <= n && i < data.length; k++) out.push(data[i++]); }
++    else { const v = data[i++]; for (let k = 0; k < 257 - n; k++) out.push(v); }
++  }
++  return Buffer.from(out);
++}
++/** IMAGE filters are not decoded (null): nothing in an image is text. */
++const PDF_IMAGE_FILTERS = new Set(['DCTDecode', 'DCT', 'JPXDecode', 'CCITTFaxDecode', 'CCF', 'JBIG2Decode']);
++
++// ── the security handler (Standard, empty user password) ─────────────────────────────────────────────────────────
++const PDF_PAD = Buffer.from('28bf4e5e4e758a4164004e56fffa01082e2e00b6d0683e802f0ca9fe6453697a', 'hex');
++function pdfRc4(key, data) {
++  const s = new Uint8Array(256); for (let i = 0; i < 256; i++) s[i] = i;
++  for (let i = 0, j = 0; i < 256; i++) { j = (j + s[i] + key[i % key.length]) & 255; [s[i], s[j]] = [s[j], s[i]]; }
++  const out = Buffer.alloc(data.length);
++  for (let k = 0, i = 0, j = 0; k < data.length; k++) { i = (i + 1) & 255; j = (j + s[i]) & 255; [s[i], s[j]] = [s[j], s[i]]; out[k] = data[k] ^ s[(s[i] + s[j]) & 255]; }
++  return out;
++}
++function pdfAesDecrypt(key, data) {
++  if (data.length < 32 || data.length % 16) return data.length < 16 ? Buffer.alloc(0) : pdfAesDecryptNoPad(key, data);
++  try { const d = createDecipheriv(key.length === 32 ? 'aes-256-cbc' : 'aes-128-cbc', key, data.subarray(0, 16)); return Buffer.concat([d.update(data.subarray(16)), d.final()]); }
++  catch { return pdfAesDecryptNoPad(key, data); }
++}
++function pdfAesDecryptNoPad(key, data) {
++  try { const n = data.length - ((data.length - 16) % 16); const d = createDecipheriv(key.length === 32 ? 'aes-256-cbc' : 'aes-128-cbc', key, data.subarray(0, 16)); d.setAutoPadding(false); return Buffer.concat([d.update(data.subarray(16, n)), d.final()]); }
++  catch { return Buffer.alloc(0); }
++}
++/** Algorithm 2.B (PDF 2.0): the hash of R6. */
++function pdfHash2B(pwd, salt, udata) {
++  let k = createHash('sha256').update(Buffer.concat([pwd, salt, udata])).digest();
++  for (let i = 0; ; i++) {
++    const k1 = Buffer.concat(Array(64).fill(Buffer.concat([pwd, k, udata])));
++    const c = createCipheriv('aes-128-cbc', k.subarray(0, 16), k.subarray(16, 32)); c.setAutoPadding(false);
++    const e = Buffer.concat([c.update(k1), c.final()]);
++    let sum = 0; for (let j = 0; j < 16; j++) sum += e[j];
++    k = createHash(['sha256', 'sha384', 'sha512'][sum % 3]).update(e).digest();
++    if (i >= 63 && e[e.length - 1] <= i - 31) break;
++  }
++  return k.subarray(0, 32);
++}
++const pdfBytes = (v) => (Buffer.isBuffer(v) ? v : Buffer.from(String(v || ''), 'latin1'));
++
++function pdfSecurity(enc, idFirst, password = '') {
++  const filter = pdfNameOf(enc.Filter);
++  if (filter && filter !== 'Standard') return { error: `it is encrypted with the ${filter} handler (a certificate or a plug-in), which this cannot open` };
++  const V = Number(enc.V) || 0, R = Number(enc.R) || 2, P = Number(enc.P) | 0;
++  const O = pdfBytes(enc.O), U = pdfBytes(enc.U), pwd = Buffer.from(password, 'utf8');
++  let method = V >= 4 ? null : 'rc4';
++  if (V >= 4) {
++    const cf = enc.CF || {}, stmf = pdfNameOf(enc.StmF) || 'Identity';
++    const m = stmf === 'Identity' ? 'none' : pdfNameOf((cf[stmf] || {}).CFM) || 'None';
++    method = m === 'AESV2' ? 'aes128' : m === 'AESV3' ? 'aes256' : m === 'V2' ? 'rc4' : 'none';
++  }
++  if (R >= 5) {
++    const vsalt = U.subarray(32, 40), ksalt = U.subarray(40, 48), p8 = pwd.subarray(0, 127);
++    const h = (s) => (R === 5 ? createHash('sha256').update(Buffer.concat([p8, s])).digest() : pdfHash2B(p8, s, Buffer.alloc(0)));
++    if (!h(vsalt).equals(U.subarray(0, 32))) return { error: 'it needs a password to open' };
++    const d = createDecipheriv('aes-256-cbc', h(ksalt), Buffer.alloc(16)); d.setAutoPadding(false);
++    const key = Buffer.concat([d.update(pdfBytes(enc.UE).subarray(0, 32)), d.final()]);
++    return { key, method: 'aes256', perObject: false };
++  }
++  const n = R === 2 ? 5 : Math.min(16, Math.max(5, (Number(enc.Length) || 40) / 8));
++  const pp = Buffer.concat([pwd, PDF_PAD]).subarray(0, 32);
++  const pb = Buffer.alloc(4); pb.writeInt32LE(P);
++  const parts = [pp, O.subarray(0, 32), pb, idFirst];
++  if (R >= 4 && enc.EncryptMetadata === false) parts.push(Buffer.from([255, 255, 255, 255]));
++  let key = createHash('md5').update(Buffer.concat(parts)).digest();
++  if (R >= 3) for (let i = 0; i < 50; i++) key = createHash('md5').update(key.subarray(0, n)).digest();
++  key = key.subarray(0, n);
++  // (the empty password is checked against U, so a document that needs one is said, not read as noise)
++  let ok;
++  if (R === 2) ok = pdfRc4(key, PDF_PAD).equals(U.subarray(0, 32));
++  else {
++    let x = pdfRc4(key, createHash('md5').update(Buffer.concat([PDF_PAD, idFirst])).digest());
++    for (let i = 1; i <= 19; i++) x = pdfRc4(Buffer.from(key.map((b) => b ^ i)), x);
++    ok = x.equals(U.subarray(0, 16));
++  }
++  if (!ok) return { error: 'it needs a password to open' };
++  return { key, method, perObject: true };
++}
++
++// ── the document ─────────────────────────────────────────────────────────────────────────────────────────────────
++export class PdfDoc {
++  constructor(buf, { password = '' } = {}) {
++    if (!Buffer.isBuffer(buf)) buf = Buffer.from(buf);
++    this.buf = buf; this.xref = new Map(); this.cache = new Map(); this.objStms = new Map(); this.trailer = {}; this.sec = null; this.notes = [];
++    const head = buf.indexOf('%PDF-');
++    if (head < 0 || head > 1024) throw new Error('it is not a PDF (no %PDF- at its start)');
++    this.base = head;   // (junk before the header: offsets count from it in some files)
++    try { this.readXrefChain(); } catch { this.xref.clear(); }
++    if (!this.trailer.Root || !this.catalog()) this.rebuildXref();
++    if (!this.catalog()) throw new Error('its structure is damaged: no catalog (the root object) was found');
++    const enc = this.trailer.Encrypt ? this.resolve(this.trailer.Encrypt) : null;
++    if (enc) {
++      const id = Array.isArray(this.trailer.ID) ? pdfBytes(this.trailer.ID[0]) : Buffer.alloc(0);
++      const s = pdfSecurity(enc, id, password);
++      if (s.error) throw new Error(s.error);
++      this.sec = s; this.encRef = this.trailer.Encrypt instanceof PdfRef ? this.trailer.Encrypt.num : -1;
++      this.cache.clear(); this.objStms.clear();
++    }
++  }
++  catalog() { try { const c = this.resolve(this.trailer.Root); return pdfIsDict(c) ? c : null; } catch { return null; } }
++  readXrefChain() {
++    const b = this.buf;
++    const sx = b.lastIndexOf('startxref');
++    if (sx < 0) throw new Error('no startxref');
++    const lx = new PdfLexer(b, sx + 9);
++    let off = lx.tok();
++    const seen = new Set();
++    let first = true;
++    while (typeof off === 'number' && !seen.has(off)) {
++      seen.add(off);
++      const at = this.fixOffset(off, /^\s*(xref|\d+\s+\d+\s+obj)/);
++      if (at < 0) throw new Error('startxref points nowhere');
++      const t = this.readXrefAt(at);
++      if (first) { this.trailer = { ...t }; first = false; }
++      else for (const k of Object.keys(t)) if (!(k in this.trailer)) this.trailer[k] = t[k];
++      if (typeof t.XRefStm === 'number') { try { this.readXrefAt(this.fixOffset(t.XRefStm, /^\s*\d+\s+\d+\s+obj/)); } catch { /* hybrid: the table has enough */ } }
++      off = t.Prev;
++    }
++  }
++  /** An offset as written, or near it when the file was changed in transit (CRLF, a BOM): -1 when nothing fits. */
++  fixOffset(off, re) {
++    for (const o of [off, off + this.base]) if (o >= 0 && o < this.buf.length && re.test(this.buf.toString('latin1', o, Math.min(this.buf.length, o + 40)))) return o;
++    for (let d = 1; d < 64; d++) for (const o of [off - d, off + d]) if (o >= 0 && o < this.buf.length && re.test(this.buf.toString('latin1', o, Math.min(this.buf.length, o + 40)))) return o;
++    return -1;
++  }
++  readXrefAt(at) {
++    const b = this.buf;
++    const lx = new PdfLexer(b, at);
++    const t0 = lx.tok();
++    if (t0 && t0[PDF_CMD] === 'xref') {
++      for (;;) {
++        const s = lx.tok();
++        if (s && s[PDF_CMD] === 'trailer') break;
++        const n = lx.tok();
++        if (typeof s !== 'number' || typeof n !== 'number') throw new Error('bad xref');
++        lx.skip();
++        // (each entry is 20 bytes; read by tokens anyway, as some writers use 19 or 21)
++        for (let i = 0; i < n; i++) {
++          const o = lx.tok(), g = lx.tok(), f = lx.tok();
++          const num = s + i;
++          if (!this.xref.has(num) && f && f[PDF_CMD] === 'n' && o > 0) this.xref.set(num, { type: 1, off: o, gen: g });
++          else if (!this.xref.has(num) && f && f[PDF_CMD] === 'f') this.xref.set(num, { type: 0 });
++        }
++      }
++      return lx.obj() || {};
++    }
++    lx.unget(t0);
++    // an xref stream
++    const ind = this.readIndirectAt(at);
++    const st = ind && ind.value;
++    if (!(st instanceof PdfStream)) throw new Error('bad xref stream');
++    const d = st.dict, data = this.decodeStream(st, { raw: true });
++    const W = (d.W || []).map(Number), size = Number(d.Size) || 0;
++    const idx = Array.isArray(d.Index) ? d.Index.map(Number) : [0, size];
++    const rec = W[0] + W[1] + W[2];
++    let p = 0;
++    const field = (w, dflt) => { if (!w) return dflt; let v = 0; for (let i = 0; i < w; i++) v = v * 256 + data[p++]; return v; };
++    for (let k = 0; k + 1 < idx.length; k += 2) {
++      for (let i = 0; i < idx[k + 1] && p + rec <= data.length; i++) {
++        const type = field(W[0], 1), f2 = field(W[1], 0), f3 = field(W[2], 0), num = idx[k] + i;
++        if (this.xref.has(num)) continue;
++        if (type === 1) this.xref.set(num, { type: 1, off: f2, gen: f3 });
++        else if (type === 2) this.xref.set(num, { type: 2, stm: f2, idx: f3 });
++        else this.xref.set(num, { type: 0 });
++      }
++    }
++    return d;
++  }
++  /** A damaged file: every "N G obj" in it, the last of each number winning, and its trailer (or the catalog) found. */
++  rebuildXref() {
++    this.notes.push('its cross-reference table was damaged; the objects were found by scanning the file');
++    this.xref.clear(); this.cache.clear();
++    const s = this.buf.toString('latin1');
++    const re = /(?:^|[\r\n\s])(\d{1,10})\s+(\d{1,5})\s+obj\b/g;
++    let m;
++    while ((m = re.exec(s))) this.xref.set(Number(m[1]), { type: 1, off: m.index + m[0].indexOf(m[1]), gen: Number(m[2]) });
++    let tr = {};
++    let ti = s.lastIndexOf('trailer');
++    while (ti >= 0) { try { const t = new PdfLexer(this.buf, ti + 7).obj(); if (pdfIsDict(t) && t.Root) { tr = t; break; } } catch { /* earlier */ } ti = s.lastIndexOf('trailer', ti - 1); }
++    if (!tr.Root) {
++      for (const [num] of this.xref) {
++        try { const v = this.get(num); if (v instanceof PdfStream && pdfNameOf(v.dict.Type) === 'XRef' && v.dict.Root) { tr = { ...v.dict }; break; } if (pdfIsDict(v) && pdfNameOf(v.Type) === 'Catalog') tr.Root = new PdfRef(num, 0); } catch { /* next */ }
++      }
++    }
++    this.trailer = tr;
++    this.cache.clear();
++  }
++  readIndirectAt(at) {
++    const lx = new PdfLexer(this.buf, at);
++    const num = lx.tok(), gen = lx.tok(), kw = lx.tok();
++    if (typeof num !== 'number' || typeof gen !== 'number' || !kw || kw[PDF_CMD] !== 'obj') return null;
++    let value = lx.obj();
++    const after = lx.tok();
++    if (pdfIsDict(value) && after && after[PDF_CMD] === 'stream') {
++      const b = this.buf;
++      let s = lx.p;
++      if (b[s] === 13 && b[s + 1] === 10) s += 2; else if (b[s] === 10 || b[s] === 13) s += 1;
++      let len = value.Length;
++      if (len instanceof PdfRef) { try { len = this.get(len.num); } catch { len = null; } }
++      let e = typeof len === 'number' ? s + len : -1;
++      const okEnd = e > 0 && e <= b.length && /^\s*endstream/.test(b.toString('latin1', e, Math.min(b.length, e + 20)));
++      if (!okEnd) { const k = b.indexOf('endstream', s); e = k < 0 ? b.length : k; while (e > s && (b[e - 1] === 10 || b[e - 1] === 13)) e--; }
++      value = new PdfStream(value, b.subarray(s, e), num, gen);
++    }
++    return { num, gen, value };
++  }
++  get(num) {
++    if (this.cache.has(num)) return this.cache.get(num);
++    const e = this.xref.get(num);
++    let v = null;
++    this.cache.set(num, null);   // (a reference to itself reads as null, not forever)
++    if (e && e.type === 1) {
++      const at = this.fixOffset(e.off, new RegExp('^\\s*' + num + '\\s+\\d+\\s+obj'));
++      const r = at >= 0 ? this.readIndirectAt(at) : null;
++      v = r ? r.value : null;
++      if (this.sec && this.sec.perObject && num !== this.encRef) v = this.decryptValue(v, num, r ? r.gen : 0);
++      else if (this.sec && !this.sec.perObject && num !== this.encRef) v = this.decryptValue(v, num, 0);
++    } else if (e && e.type === 2) {
++      v = this.fromObjStm(e.stm, e.idx, num);
++    }
++    this.cache.set(num, v);
++    return v;
++  }
++  fromObjStm(stmNum, idx, num) {
++    let o = this.objStms.get(stmNum);
++    if (!o) {
++      const st = this.get(stmNum);
++      if (!(st instanceof PdfStream)) return null;
++      const data = this.decodeStream(st);
++      const n = Number(st.dict.N) || 0, first = Number(st.dict.First) || 0;
++      const lx = new PdfLexer(data, 0, first);
++      const offs = new Map();
++      for (let i = 0; i < n; i++) { const on = lx.tok(), oo = lx.tok(); if (typeof on !== 'number') break; offs.set(on, first + oo); }
++      o = { data, offs };
++      this.objStms.set(stmNum, o);
++    }
++    const at = o.offs.get(num);
++    if (at === undefined) return null;
++    return new PdfLexer(o.data, at).obj();
++  }
++  resolve(v) { let n = 0; while (v instanceof PdfRef && n++ < 32) v = this.get(v.num); return v instanceof PdfRef ? null : v; }
++  objKey(num, gen, aes) {
++    const k = this.sec.key;
++    const extra = Buffer.from([num & 255, (num >> 8) & 255, (num >> 16) & 255, gen & 255, (gen >> 8) & 255]);
++    const h = createHash('md5').update(Buffer.concat([k, extra, aes ? Buffer.from('sAlT') : Buffer.alloc(0)])).digest();
++    return h.subarray(0, Math.min(16, k.length + 5));
++  }
++  decryptBytes(data, num, gen) {
++    const m = this.sec.method;
++    if (m === 'none') return data;
++    if (m === 'aes256') return pdfAesDecrypt(this.sec.key, data);
++    if (m === 'aes128') return pdfAesDecrypt(this.objKey(num, gen, true), data);
++    return pdfRc4(this.objKey(num, gen, false), data);
++  }
++  decryptValue(v, num, gen) {
++    if (Buffer.isBuffer(v)) return this.decryptBytes(v, num, gen);
++    if (Array.isArray(v)) return v.map((x) => this.decryptValue(x, num, gen));
++    if (v instanceof PdfStream) {
++      const t = pdfNameOf(v.dict.Type);
++      const d = this.decryptValue(v.dict, num, gen);
++      if (t === 'XRef') return v;
++      const st = new PdfStream(d, v.raw, num, gen);
++      st.encrypted = true;
++      return st;
++    }
++    if (pdfIsDict(v)) { const o = {}; for (const k of Object.keys(v)) o[k] = this.decryptValue(v[k], num, gen); return o; }
++    return v;
++  }
++  /** A stream's bytes, its filters undone; null for an image's (nothing to read in it). raw: an xref stream's (never encrypted). */
++  decodeStream(st, { raw = false } = {}) {
++    if (!(st instanceof PdfStream)) return Buffer.alloc(0);
++    let data = st.raw;
++    if (!raw && st.encrypted && this.sec) {
++      const crypt = this.resolve(st.dict.Filter);
++      const ident = Array.isArray(crypt) ? crypt.some((f) => pdfNameOf(f) === 'Crypt') : pdfNameOf(crypt) === 'Crypt';
++      if (!ident) data = this.decryptBytes(data, st.num, st.gen);
++    }
++    let filters = this.resolve(st.dict.Filter), parms = this.resolve(st.dict.DecodeParms);
++    if (!filters) return data;
++    if (!Array.isArray(filters)) { filters = [filters]; parms = [parms]; }
++    if (!Array.isArray(parms)) parms = filters.map(() => parms);
++    for (let i = 0; i < filters.length; i++) {
++      const f = pdfNameOf(this.resolve(filters[i])), p = this.resolve(parms[i]) || {};
++      if (f === 'FlateDecode' || f === 'Fl') data = pdfPredict(pdfInflate(data), p);
++      else if (f === 'LZWDecode' || f === 'LZW') data = pdfPredict(pdfLzw(data, p.EarlyChange === 0 ? 0 : 1), p);
++      else if (f === 'ASCIIHexDecode' || f === 'AHx') { const s = data.toString('latin1').replace(/>.*$/s, '').replace(/[^0-9a-fA-F]/g, ''); data = Buffer.from(s.length % 2 ? s + '0' : s, 'hex'); }
++      else if (f === 'ASCII85Decode' || f === 'A85') data = pdfAscii85(data);
++      else if (f === 'RunLengthDecode' || f === 'RL') data = pdfRunLength(data);
++      else if (f === 'Crypt') { /* identity */ }
++      else if (PDF_IMAGE_FILTERS.has(f)) return null;
++      else return null;
++    }
++    return data;
++  }
++  /** The pages, in order: { dict, resources, box: [x0,y0,x1,y1], rotate }. */
++  pages() {
++    if (this._pages) return this._pages;
++    const out = [], seen = new Set();
++    const walk = (ref, inh, depth) => {
++      if (depth > 64) return;
++      const key = ref instanceof PdfRef ? ref.num : null;
++      if (key !== null) { if (seen.has(key)) return; seen.add(key); }
++      const node = this.resolve(ref);
++      if (!pdfIsDict(node)) return;
++      const here = { resources: node.Resources !== undefined ? node.Resources : inh.resources, box: node.CropBox || node.MediaBox || inh.box, media: node.MediaBox || inh.media, rotate: node.Rotate !== undefined ? node.Rotate : inh.rotate };
++      const kids = this.resolve(node.Kids);
++      if (pdfNameOf(node.Type) === 'Pages' || (Array.isArray(kids) && pdfNameOf(node.Type) !== 'Page')) { for (const k of kids || []) walk(k, here, depth + 1); return; }
++      const box = (this.resolve(here.box) || this.resolve(here.media) || [0, 0, 612, 792]).map((x) => Number(this.resolve(x)) || 0);
++      out.push({ dict: node, resources: this.resolve(here.resources) || {}, box: [Math.min(box[0], box[2]), Math.min(box[1], box[3]), Math.max(box[0], box[2]), Math.max(box[1], box[3])], rotate: ((Number(this.resolve(here.rotate)) || 0) % 360 + 360) % 360 });
++    };
++    walk(this.catalog().Pages, { resources: null, box: null, media: null, rotate: 0 }, 0);
++    this._pages = out;
++    return out;
++  }
++}
++
+=== change src/agent/tools.mjs
+base d8f7577b3b0d5e5c2817b254
+new d94e9eb4c5729ce389df7c94
+@@ 46 -0 +1
++import { pdfReadListing, pdfTablesData } from './pdf-read.mjs';
+@@ 3144 -0 +20
++    // PDFs (pdf-read.mjs, pure Node): the pages as text in reading order with each table as a | grid, and the tables
++    // as rows - what the developer asked for (2026-12-15: "for pdfs we would just need to read tables"). No password
++    // but the empty one; a scanned page is an image and says so.
++    pdfRead: async ([p, opt]) => {
++      if (p == null || String(p).trim() === '') throw new Error('pdfRead(path, { pages }): which file? e.g. pdfRead("docs/report.pdf"), or pdfRead("docs/report.pdf", { pages: "3-5" })');
++      const o = opt && typeof opt === 'object' ? opt : {};
++      const abs = await docxPathIn(p, ctx);
++      try { return await pdfReadListing(abs, relForDisplay(abs, ctx), { pages: o.pages, password: o.password }); }
++      catch (e) { throw cbRefusal(`pdfRead(${p}): ${e && e.message ? e.message : e}`); }
++    },
++    pdfTables: async ([p, opt]) => {
++      if (p == null || String(p).trim() === '') throw new Error('pdfTables(path, { pages, header }): which file? e.g. pdfTables("docs/report.pdf", { pages: 4 })');
++      const o = opt && typeof opt === 'object' ? opt : {};
++      const abs = await docxPathIn(p, ctx);
++      let r;
++      try { r = await pdfTablesData(abs, relForDisplay(abs, ctx), { pages: o.pages, password: o.password, header: o.header }); }
++      catch (e) { throw cbRefusal(`pdfTables(${p}): ${e && e.message ? e.message : e}`); }
++      // (as JSON text: each cell is masked beside its column's name, as a .json file's values are)
++      return { __cb_json: true, path: relForDisplay(abs, ctx), text: JSON.stringify(r) };
++    },
+=== change src/agent/worker-prompt.mjs
+base 401af72eebbd3c90baf080fa
+new a67e41fb524f0817c2903f5f
+@@ 117 -0 +1
++    '  PDFs: pdfRead(path,{pages}) -> the pages as text in reading order, each table where it stands as a | grid between "[table 3.1: …]" and "[end of table 3.1]" (pages: 4, "2-5", "1,7-9"; 200 pages a call). pdfTables(path,{pages}) -> {pages, tables:[{page, table, ruled, columns, rows:[{column: text}]}]}, the first row the column names (header:false: none). A table with no lines drawn is found by how its text lines up - check it against pdfRead when it matters. A scanned page is a picture: it says so, and has no text without OCR. Nothing is written; no program runs.',
+@@ 351 -0 +1
++  [['pdfRead', 'pdfTables'], '(PDFs: the text, and the tables as rows)'],
+=== change src/cheatsheet-content.mjs
+base 26e1bd00ed50086e69f15fba
+new 7fb655ca651500600c67bd6c
+@@ 44 -0 +2
++      { title: 'Read the tables in a PDF', desc: 'A PDF\'s tables read as rows - with lines drawn or without - and put to use.', keywords: ['pdf', 'table', 'tables', 'report', 'rows', 'read'],
++        prompt: 'Read the tables in <file|docs/rate-schedule.pdf> (pages <pages|all>). Show me each one as a table, say which page it is on, and <what to do with them|check the rates in it against src/billing/rates.json and list the ones that differ>.' },
+=== change src/run-here.mjs
+base b028488e6fb1aa931e1fd2c3
+new 1b3ec0b1c163786110cd2f81
+@@ 22 -1 +6
+-import { ssReadRecord } from './setup-sync.mjs';
++// (the sync record read here, not through setup-sync.mjs: that file stays on the development machine - chunks never
++// carry it - so importing it stopped this on the prod box before it did anything, 2026-12-15)
++const RH_RECORD = '.cb-sync.json';
++function rhReadRecord(dir) {
++  try { const j = JSON.parse(readFileSync(path.join(dir, RH_RECORD), 'utf8')); return j && j.files && typeof j.files === 'object' ? j : null; } catch { return null; }
++}
+@@ 34 -1 +1
+-  const rec = ssReadRecord(project);
++  const rec = rhReadRecord(project);
+=== add test/test-pdf-read.mjs
+new 75e2c2db2cecbef36f897c14
++/**
++ * PDFs FOR THE AGENT, READ IN PURE NODE (src/agent/pdf.mjs, pdf-layout.mjs, pdf-read.mjs; the developer, 2026-12-15:
++ * "for pdfs we would just need to read tables"). Every PDF here is built by this test, three ways - plain, packed
++ * (Flate streams, objects in an object stream, an xref stream) and secured (RC4, the empty user password) - and must
++ * read the same each way:
++ *   [1] page numbers: "3", "2-5", "1,4,9-", and what is not one
++ *   [2] a table drawn with lines - stroked, and drawn as thin filled boxes - its cells, a merged header, a wrapped cell
++ *   [3] a table with no lines, found by how its text lines up; prose that only lines up by chance is not one
++ *   [4] a font that maps its codes through a ToUnicode CMap (two-byte codes, accents, a tick)
++ *   [5] a turned page, a scanned page (an image: said), a form field's value (an annotation's appearance)
++ *   [6] a page in two columns: the left column read before the right
++ *   [7] not a PDF, one that needs a password, a damaged xref (rebuilt): said plainly
++ *   [8] in a snippet: pdfRead's listing, pdfTables' rows by column name
++ *   [9] the real files of the experiment, when they are on this machine (D:/tmp/pdf-lab)
++ * Run: node test/test-pdf-read.mjs
++ */
++import { deflateSync } from 'node:zlib';
++import { createHash } from 'node:crypto';
++import { existsSync, readFileSync } from 'node:fs';
 +import path from 'node:path';
-+process.env.CB_HOME = mkdtempSync(path.join(tmpdir(), 'cb-snipquiet-home-'));
-+process.env.CB_SNIPPET_QUIET_MS = '2000';   // (5 min otherwise)
-+process.env.CB_SNIPPET_FG_MS = '60000';
-+const { startServer } = await import('../src/server.mjs');
++import { PdfDoc } from '../src/agent/pdf.mjs';
++import { pdfPageLayout, pdfTableText } from '../src/agent/pdf-layout.mjs';
++import { pdfPageList, pdfReadListing, pdfTablesData } from '../src/agent/pdf-read.mjs';
++
 +let pass = 0, fail = 0;
 +const ok = (c, l) => { if (c) { pass++; console.log('  ok', l); } else { fail++; console.log('  FAIL', l); } };
-+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-+const C = '/--- you ab12 ---';
-+const js = (code, attrs = '') => `<remote-workspace><js${attrs}>${code}</js></remote-workspace>`;
-+const textOf = (m) => (typeof m.content === 'string' ? m.content : (m.content || []).map((b) => b.text || '').join('\n'));
++const throws = (f) => { try { f(); return ''; } catch (e) { return String(e.message || e); } };
 +
-+// WHAT WAS SAID LAST, by its place in the request (the first message holds the prompt and the conversation so far)
-+const MARK = /<background-snippet id="(js-\d+)" status="(\w+)">[\s\S]*?<\/background-snippet>|POSSIBLY STUCK, in the background as (js-\d+)|Started in the background as (js-\d+)|"snippet":\s*true[\s\S]{0,600}|\b(?:hang|behind|talks|hushed|slower) please\b|BGKILLED/g;
-+let script = null;           // { kind, id, text } → the agent's reply; set by each case
-+const agentAsked = [];       // what each call of the agent's own was about: { kind, id, text }
-+const replyTo = (req) => {
-+  const all = (req.messages || []).map(textOf).join('\n');
-+  if (!/remote-workspace/.test(all) || !script) return 'ok\n' + C;
-+  const m = [...all.matchAll(MARK)].pop();
-+  if (!m) return 'ok\n' + C;
-+  const said = { text: m[0], id: m[1] || m[3] || m[4] || '', kind: m[2] || (m[3] ? 'stuck' : m[4] ? 'started' : /^"snippet"/.test(m[0]) ? 'status' : m[0]) };
-+  const r = script(said);
-+  if (r == null) return 'Fine. NOTHING_MORE\n' + C;
-+  agentAsked.push(said);
-+  return r;
-+};
-+const adapter = {
-+  async *completeStream(req) { yield { choices: [{ delta: { content: replyTo(req) } }] }; },
-+  async complete(req) { return { choices: [{ message: { content: replyTo(req) } }] }; }, async listModels() { return [{ id: 'm' }]; },
-+};
-+const proj = await mkdtemp(path.join(tmpdir(), 'cb-snipquiet-'));
-+await writeFile(path.join(proj, 'hang.js'), 'setInterval(() => {}, 1000);');
-+await writeFile(path.join(proj, 'chatty.js'), 'let n = 0; const t = setInterval(() => { console.log("line " + (++n)); if (n === 14) { clearInterval(t); } }, 500);');
-+await writeFile(path.join(proj, 'late.js'), 'setTimeout(() => console.log("finished fine"), 6000);');
-+const PORT = 29811 + Math.floor(Math.random() * 40), B = `http://127.0.0.1:${PORT}`;
-+const { server } = await startServer({ html: '<html></html>', baseURL: '(mock)', apiKey: 'k', gitlabCreds: { user: 't', token: 't' }, defaultModel: 'm', port: PORT, adapter, modelsList: [{ id: 'm' }], initialProject: proj });
-+const get = async (p) => { for (let i = 0; ; i++) { try { return await (await fetch(B + p)).json(); } catch (e) { if (i > 5) throw e; await sleep(300); } } };
-+const events = async () => (await get('/api/state?limit=3000')).events || [];
-+const idle = async (ms = 60000) => { const end = Date.now() + ms; while (Date.now() < end) { if ((await get('/api/state?limit=1')).status !== 'running') return true; await sleep(100); } return false; };
-+const say = async (text) => { for (let i = 0; i < 100; i++) { const r = await fetch(B + '/api/message', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, model: 'm' }) }); if (r.status !== 409) return; await sleep(200); } };
-+const until = async (fn, ms = 60000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn(); if (v) return v; await sleep(150); } return null; };
-+const quietWakes = () => agentAsked.filter((x) => x.kind === 'quiet').map((x) => x.text);
-+const jobs = async () => ((await get('/api/bg')).processes || []).filter((p) => /^js-/.test(p.id));
++// ── a small PDF writer ─────────────────────────────────────────────────────────────────────────────────────────────
++// objects: { n: { dict: 'text of the dictionary', stream?: Buffer } } - a dictionary's text may hold (strings)
++const md5 = (...b) => createHash('md5').update(Buffer.concat(b.map((x) => Buffer.from(x)))).digest();
++function rc4(key, data) {
++  const s = Array.from({ length: 256 }, (_, i) => i);
++  for (let i = 0, j = 0; i < 256; i++) { j = (j + s[i] + key[i % key.length]) & 255; [s[i], s[j]] = [s[j], s[i]]; }
++  const out = Buffer.alloc(data.length);
++  for (let k = 0, i = 0, j = 0; k < data.length; k++) { i = (i + 1) & 255; j = (j + s[i]) & 255; [s[i], s[j]] = [s[j], s[i]]; out[k] = data[k] ^ s[(s[i] + s[j]) & 255]; }
++  return out;
++}
++const PAD = Buffer.from('28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A', 'hex');
++function security(id) {
++  const P = -3904, n = 16;
++  let h = md5(Buffer.concat([Buffer.from('owner'), PAD]).subarray(0, 32));
++  for (let i = 0; i < 50; i++) h = md5(h.subarray(0, n));
++  let O = rc4(h.subarray(0, n), PAD);
++  for (let i = 1; i <= 19; i++) O = rc4(Buffer.from(h.subarray(0, n).map((b) => b ^ i)), O);
++  const p = Buffer.alloc(4); p.writeInt32LE(P);
++  let k = md5(PAD, O, p, id);
++  for (let i = 0; i < 50; i++) k = md5(k.subarray(0, n));
++  const key = k.subarray(0, n);
++  let U = rc4(key, md5(PAD, id));
++  for (let i = 1; i <= 19; i++) U = rc4(Buffer.from(key.map((b) => b ^ i)), U);
++  return { key, O, U: Buffer.concat([U, Buffer.alloc(16)]), P };
++}
++const objKey = (key, num) => md5(key, Buffer.from([num & 255, (num >> 8) & 255, (num >> 16) & 255, 0, 0])).subarray(0, 16);
++const pdfStr = (s) => '(' + String(s).replace(/[\\()]/g, (c) => '\\' + c) + ')';
 +
-+try {
-+  console.log('\n[1] a call silent past its quiet limit: the agent gets its turn');
-+  let stop = false, status = '';
-+  script = ({ kind, id, text }) => {
-+    if (kind === 'hang please') return js('const r = await node(["hang.js"], { quietMs: 2000 }); return r.stdout');
-+    if (kind === 'stuck') return 'It may only be slow. LEFT_IT\n' + C;
-+    if (kind === 'quiet') return stop ? js(`await bgKill("${id}"); return "BGKILLED"`) : js(`return JSON.stringify(await bgStatus("${id}"))`);
-+    if (kind === 'status') { status = text; return 'Still waiting. LEFT_AGAIN\n' + C; }
-+    return 'Fine. NOTHING_MORE\n' + C;
-+  };
-+  await say('hang please');
-+  const left = await until(async () => (await events()).find((e) => e.type === 'assistant-text' && /LEFT_IT/.test(e.content || '')), 30000);
-+  ok(!!left, 'the agent read "POSSIBLY STUCK" and answered it');
-+  ok(!(await events()).some((e) => e.type === 'assistant-text' && /Over to you/.test(e.content || '')), 'and the run was not ended with "Over to you" in its place');
-+
-+  console.log('\n[2] left running: the agent is woken about it');
-+  const w1 = await until(() => quietWakes()[0], 30000), at1 = Date.now();
-+  ok(!!w1, 'woken while it stays silent');
-+  ok(/STILL RUNNING/.test(w1 || '') && /node\(hang\.js/.test(w1 || '') && /SILENT for/.test(w1 || ''), `told what is in progress, and how long it has been silent (${String(w1 || '').replace(/\s+/g, ' ').slice(0, 260)})`);
-+  await until(() => status, 20000);
-+  ok(/"?quietSec"?:\s*[1-9]/.test(status) && /inProgress[\s\S]*node\(hang\.js/.test(status), `bgStatus says how long it has been silent, and in which call (${status.slice(0, 230)})`);
-+  stop = true;
-+  const w2 = await until(() => quietWakes()[1], 40000);
-+  ok(!!w2 && Date.now() - at1 > 2500, `and again, after a longer wait (${Math.round((Date.now() - at1) / 1000)} s)`);
-+
-+  console.log('\n[3] stopped: no more check-ins');
-+  ok(!!(await until(() => agentAsked.some((x) => x.kind === 'stopped'), 30000)), 'told that it was stopped');
-+  await idle(); const n3 = quietWakes().length; await sleep(6000);
-+  ok(quietWakes().length === n3 && !(await jobs()).some((p) => p.alive), `nothing about it after that (${quietWakes().length - n3}), and it is not running`);
-+
-+  console.log('\n[4] already in the background when it goes quiet');
-+  agentAsked.length = 0; stop = true;
-+  script = ({ kind, id }) => (kind === 'behind please' ? js('const r = await node(["hang.js"], { quietMs: 2000 }); return r.stdout', ' background="true"')
-+    : kind === 'quiet' ? js(`await bgKill("${id}"); return "BGKILLED"`) : 'Fine. NOTHING_MORE\n' + C);
-+  await say('behind please');
-+  ok(!!(await until(() => quietWakes()[0], 30000)), 'the agent is woken about that one too');
-+  await until(async () => !(await jobs()).some((p) => p.alive), 20000); await idle();
-+
-+  console.log('\n[5] no check-in for what is not silent, or is silent on purpose');
-+  for (const [word, code, attrs] of [
-+    ['talks please', 'const r = await node(["chatty.js"]); return r.stdout', ' background="true"'],
-+    ['hushed please', 'const r = await node(["late.js"]); return r.stdout', ' background="true" quiet_ms="0"'],
-+    ['slower please', 'const r = await node(["late.js"], { quietMs: 60000 }); return r.stdout', ' background="true"'],
-+  ]) {
-+    agentAsked.length = 0;
-+    script = ({ kind }) => (kind === word ? js(code, attrs) : 'Fine. NOTHING_MORE\n' + C);
-+    await say(word);
-+    const done = await until(() => agentAsked.some((x) => x.kind === 'finished'), 40000);
-+    ok(done && quietWakes().length === 0, `"${word}"${attrs}: finished, ${quietWakes().length} check-ins`);
-+    await idle();
++function writePdf(objs, { mode = 'plain', root = 1 } = {}) {
++  const id = md5(Buffer.from('cb-test-' + mode));
++  const sec = mode === 'secured' ? security(id) : null;
++  const nums = Object.keys(objs).map(Number).sort((a, b) => a - b);
++  const enc = (num, buf) => (sec ? rc4(objKey(sec.key, num), buf) : buf);
++  // strings in a dictionary, encrypted when secured (as hex: no escaping to get wrong)
++  const dictText = (num, d) => (sec ? d.replace(/\((?:\\.|[^\\)])*\)/g, (m) => '<' + enc(num, Buffer.from(m.slice(1, -1).replace(/\\(.)/g, '$1'), 'latin1')).toString('hex') + '>') : d);
++  const parts = [Buffer.from('%PDF-1.7\n%\xE2\xE3\xCF\xD3\n', 'latin1')];
++  let pos = parts[0].length;
++  const off = new Map();
++  const put = (b) => { parts.push(b); pos += b.length; };
++  const inStm = [];
++  for (const num of nums) {
++    const o = objs[num];
++    if (mode === 'packed' && !o.stream) { inStm.push(num); continue; }
++    off.set(num, pos);
++    if (o.stream) {
++      let data = Buffer.from(o.stream);
++      let d = o.dict;
++      if (mode === 'packed' && !/\/Filter/.test(d)) { data = deflateSync(data); d = d.replace(/>>\s*$/, ' /Filter /FlateDecode >>'); }
++      data = enc(num, data);
++      d = d.replace(/>>\s*$/, ` /Length ${data.length} >>`);
++      put(Buffer.concat([Buffer.from(`${num} 0 obj\n${dictText(num, d)}\nstream\n`, 'latin1'), data, Buffer.from('\nendstream\nendobj\n')]));
++    } else put(Buffer.from(`${num} 0 obj\n${dictText(num, o.dict)}\nendobj\n`, 'latin1'));
 +  }
-+  script = null;
-+} catch (e) { fail++; console.log('  FAIL harness:', e?.stack || e); }
++  let encNum = 0;
++  if (sec) { encNum = nums[nums.length - 1] + 1; off.set(encNum, pos); put(Buffer.from(`${encNum} 0 obj\n<< /Filter /Standard /V 2 /R 3 /Length 128 /P ${sec.P} /O <${sec.O.toString('hex')}> /U <${sec.U.toString('hex')}> >>\nendobj\n`, 'latin1')); }
++  const idHex = id.toString('hex');
++  if (mode === 'packed') {
++    const stmNum = nums[nums.length - 1] + 1, xrefNum = stmNum + 1;
++    let head = '', body = '';
++    for (const num of inStm) { head += `${num} ${body.length} `; body += objs[num].dict + '\n'; }
++    const stmData = deflateSync(Buffer.from(head + body, 'latin1'));
++    off.set(stmNum, pos);
++    put(Buffer.concat([Buffer.from(`${stmNum} 0 obj\n<< /Type /ObjStm /N ${inStm.length} /First ${head.length} /Filter /FlateDecode /Length ${stmData.length} >>\nstream\n`), stmData, Buffer.from('\nendstream\nendobj\n')]));
++    const size = xrefNum + 1, rows = [];
++    for (let n = 0; n < size; n++) {
++      const r = Buffer.alloc(7);
++      if (n === 0) { r[0] = 0; r.writeUInt32BE(0, 1); r.writeUInt16BE(65535, 5); }
++      else if (inStm.includes(n)) { r[0] = 2; r.writeUInt32BE(stmNum, 1); r.writeUInt16BE(inStm.indexOf(n), 5); }
++      else if (n === xrefNum) { r[0] = 1; r.writeUInt32BE(pos, 1); }
++      else { r[0] = 1; r.writeUInt32BE(off.get(n) || 0, 1); }
++      rows.push(r);
++    }
++    const x = deflateSync(Buffer.concat(rows));
++    const at = pos;
++    put(Buffer.concat([Buffer.from(`${xrefNum} 0 obj\n<< /Type /XRef /Size ${size} /W [1 4 2] /Root ${root} 0 R /ID [<${idHex}> <${idHex}>] /Filter /FlateDecode /Length ${x.length} >>\nstream\n`), x, Buffer.from('\nendstream\nendobj\n')]));
++    put(Buffer.from(`startxref\n${at}\n%%EOF\n`));
++    return Buffer.concat(parts);
++  }
++  const size = (encNum || nums[nums.length - 1]) + 1;
++  let xr = `xref\n0 ${size}\n0000000000 65535 f \n`;
++  for (let n = 1; n < size; n++) xr += off.has(n) ? `${String(off.get(n)).padStart(10, '0')} 00000 n \n` : '0000000000 65535 f \n';
++  const at = pos;
++  put(Buffer.from(xr + `trailer\n<< /Size ${size} /Root ${root} 0 R /ID [<${idHex}> <${idHex}>]${encNum ? ` /Encrypt ${encNum} 0 R` : ''} >>\nstartxref\n${at}\n%%EOF\n`, 'latin1'));
++  return Buffer.concat(parts);
++}
++
++// ── the document ──────────────────────────────────────────────────────────────────────────────────────────────────
++const T = (x, y, s, size = 10, f = 'F1') => `BT /${f} ${size} Tf ${x} ${y} Td ${pdfStr(s)} Tj ET\n`;
++// Helvetica's widths for what the tables say, so a right-aligned figure can be placed
++const HW = { ' ': 278, ',': 278, '.': 278, '$': 556, '-': 333, '/': 278 };
++const hw = (s, size = 10) => [...s].reduce((t, c) => t + (/[0-9]/.test(c) ? 556 : HW[c] || (/[A-Z]/.test(c) ? 667 : 500)), 0) * size / 1000;
++function page1() {
++  let c = T(72, 740, 'Quarterly report', 16);
++  // a ruled table, stroked: Code | Name | Amount, the third row's name wrapped over two lines
++  const X = [72, 140, 300, 400], Y = [700, 680, 660, 640, 610];
++  c += '0 0 0 RG 0.8 w\n';
++  for (const y of Y) c += `${X[0]} ${y} m ${X[3]} ${y} l S\n`;
++  for (const x of X) c += `${x} ${Y[0]} m ${x} ${Y[4]} l S\n`;
++  const cells = [['Code', 'Name', 'Amount'], ['A1', 'Alpha', '1,200.00'], ['B2', 'Beta', '85.50']];
++  cells.forEach((r, i) => r.forEach((v, k) => { c += T(k === 2 ? X[3] - 4 - hw(v) : X[k] + 4, Y[i] - 14, v); }));
++  c += T(X[0] + 4, Y[3] - 13, 'C3') + T(X[1] + 4, Y[3] - 13, 'Gamma and') + T(X[1] + 4, Y[3] - 25, 'Delta') + T(X[3] - 4 - hw('7.00'), Y[3] - 13, '7.00');
++  // a merged header, drawn as thin filled boxes (as Word and browsers draw borders): Region (two rows) | 2025 (two columns)
++  const X2 = [72, 172, 252, 332], Y2 = [570, 552, 534, 516, 498];
++  c += '0 0 0 rg\n';
++  const hline = (x0, x1, y) => `${x0} ${y - 0.4} ${x1 - x0} 0.8 re f\n`, vline = (x, y0, y1) => `${x - 0.4} ${y1} 0.8 ${y0 - y1} re f\n`;
++  c += hline(X2[0], X2[3], Y2[0]) + hline(X2[1], X2[3], Y2[1]) + hline(X2[0], X2[3], Y2[2]) + hline(X2[0], X2[3], Y2[3]) + hline(X2[0], X2[3], Y2[4]);
++  c += vline(X2[0], Y2[0], Y2[4]) + vline(X2[1], Y2[0], Y2[4]) + vline(X2[2], Y2[1], Y2[4]) + vline(X2[3], Y2[0], Y2[4]);
++  c += T(76, 548, 'Region') + T(176, 557, '2025') + T(176, 539, 'Q1') + T(256, 539, 'Q2') + T(76, 521, 'North') + T(176, 521, '10') + T(256, 521, '20') + T(76, 503, 'South') + T(176, 503, '30') + T(256, 503, '40');
++  // a table with no lines: Item | Due | Amount
++  const rows = [['Item', 'Due', 'Amount'], ['Rent', '01/05', '1,200.00'], ['Power', '01/12', '88.15'], ['Water', '01/20', '41.70'], ['Phone', '01/28', '65.00']];
++  rows.forEach((r, i) => { const y = 440 - i * 16; c += T(72, y, r[0]) + T(180, y, r[1]) + T(330 - hw(r[2]), y, r[2]); });
++  // prose set in two narrow columns with wide word gaps: lines up by chance, is no table
++  const prose = [['the results of', 'this study', 'suggest that'], ['participants in', 'both groups', 'performed at'], ['comparable levels', 'across all of', 'the conditions']];
++  prose.forEach((r, i) => { const y = 330 - i * 12; c += T(72, y, r[0]) + T(160, y, r[1]) + T(240, y, r[2]); });
++  return c;
++}
++// [4] a two-byte font: codes 0001.. map through a ToUnicode CMap
++const CMAP = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Test-UCS def /CMapType 2 def
++1 begincodespacerange <0000> <FFFF> endcodespacerange
++3 beginbfchar <0001> <0052> <0002> <00E9> <0003> <2713> endbfchar
++1 beginbfrange <0010> <0019> <0030> endbfrange
++1 beginbfrange <0020> <0022> [<0073> <0075> <006D>] endbfrange
++endcmap CMapName currentdict /CMap defineresource pop end end`;
++const hex2 = (codes) => '<' + codes.map((n) => n.toString(16).padStart(4, '0')).join('') + '>';
++function page2() {
++  // "Résumé ✓" = R é s u m é space ✓ ; "2026" = 0012 0010 0012 0016
++  let c = `BT /F2 12 Tf 72 700 Td ${hex2([1, 2, 0x20, 0x21, 0x22, 2])} Tj 60 0 Td ${hex2([3])} Tj ET\n`;
++  c += `BT /F2 12 Tf 72 680 Td ${hex2([0x12, 0x10, 0x12, 0x16])} Tj ET\n`;
++  return c;
++}
++function page3() {   // turned a quarter (/Rotate 90), drawn turned back as a landscape page is: read the right way up
++  let c = 'q 0 1 -1 0 792 0 cm 0 G 0.8 w\n';
++  for (const y of [700, 680, 660]) c += `72 ${y} m 272 ${y} l S\n`;
++  for (const x of [72, 172, 272]) c += `${x} 700 m ${x} 660 l S\n`;
++  return c + T(76, 686, 'Key') + T(176, 686, 'Value') + T(76, 666, 'port') + T(176, 666, '7001') + 'Q\n';
++}
++const page4 = () => 'q 200 0 0 200 72 500 cm /Im1 Do Q\n';
++const page5 = () => T(72, 700, 'Form') + '0 G 0.5 w 72 660 200 20 re S\n';
++function page6() {
++  const L = ['The first column starts here and', 'it goes on for a while with words', 'that make a sentence about tables', 'and the reading order of a page', 'in two columns, as journals set', 'their pages, which a reader reads', 'down the left and then the right.', 'This is the end of the left one.'];
++  const R = ['The second column begins at the', 'top again, beside the first line', 'of the left column, and a reader', 'only gets here after the left is', 'done, so the text must say the', 'left column first and then this', 'one, and not the two mixed line', 'by line across the gap between.'];
++  let c = '';
++  L.forEach((s, i) => { c += T(72, 700 - i * 12, s, 9) + T(320, 700 - i * 12, R[i], 9); });
++  return c;
++}
++function buildObjs() {
++  const o = {};
++  o[1] = { dict: '<< /Type /Catalog /Pages 2 0 R >>' };
++  o[2] = { dict: '<< /Type /Pages /Kids [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R] /Count 6 >>' };
++  o[3] = { dict: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>' };
++  o[4] = { dict: '<< /Type /Font /Subtype /Type0 /BaseFont /TestSans /Encoding /Identity-H /DescendantFonts [5 0 R] /ToUnicode 6 0 R >>' };
++  o[5] = { dict: '<< /Type /Font /Subtype /CIDFontType2 /BaseFont /TestSans /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 600 /W [1 [700 550] 3 [800]] >>' };
++  o[6] = { dict: '<< >>', stream: CMAP };
++  o[7] = { dict: '<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 >>', stream: Buffer.from([128]) };
++  o[8] = { dict: '<< /Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources << /Font << /F1 3 0 R >> >> >>', stream: T(4, 6, 'Filled value') };
++  o[9] = { dict: '<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Filled value) /Rect [72 660 272 680] /AP << /N 8 0 R >> >>' };
++  const res = '/Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Im1 7 0 R >> >>';
++  const pg = (n, contents, extra = '') => { o[n] = { dict: `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] ${res} /Contents ${contents} 0 R${extra} >>` }; };
++  pg(10, 20); pg(11, 21); pg(12, 22, ' /Rotate 90'); pg(13, 23); pg(14, 24, ' /Annots [9 0 R]'); pg(15, 25);
++  [page1, page2, page3, page4, page5, page6].forEach((f, i) => { o[20 + i] = { dict: '<< >>', stream: f() }; });
++  return o;
++}
++const DOCS = Object.fromEntries(['plain', 'packed', 'secured'].map((m) => [m, writePdf(buildObjs(), { mode: m })]));
++
++console.log('\n[1] page numbers');
++ok(JSON.stringify(pdfPageList(null, 3)) === '[1,2,3]', 'none named: all of them');
++ok(JSON.stringify(pdfPageList(2, 5)) === '[2]' && JSON.stringify(pdfPageList('2-4', 5)) === '[2,3,4]', 'a page, a range');
++ok(JSON.stringify(pdfPageList('1, 4, 3-', 5)) === '[1,4,3,5]', 'a list, a range to the end, each page once');
++ok(JSON.stringify(pdfPageList([5, '1-2'], 5)) === '[5,1,2]', 'an array');
++ok(/has 5 pages/.test(throws(() => pdfPageList('9', 5))), 'a page past the end: says how many there are');
++ok(/not a page or a range/.test(throws(() => pdfPageList('two', 5))), 'not a page: says what one looks like');
++ok(/low to high/.test(throws(() => pdfPageList('5-2', 5))), 'a range backwards: said');
++
++const layoutOf = (buf, n) => { const d = new PdfDoc(buf); return pdfPageLayout(d, d.pages()[n - 1]); };
++for (const [mode, buf] of Object.entries(DOCS)) {
++  console.log(`\n[2-6] the ${mode} document (${buf.length} bytes)`);
++  const d = new PdfDoc(buf);
++  ok(d.pages().length === 6, `${mode}: six pages`);
++  if (mode === 'secured') ok(d.sec && d.sec.method === 'rc4', 'secured: read with the empty user password (RC4, 128-bit)');
++  const p1 = layoutOf(buf, 1);
++  const grids = p1.tables.map(pdfTableText);
++  ok(p1.tables.length === 3, `${mode}: page 1 has three tables (${p1.tables.length}: ${p1.tables.map((t) => `${t.rows.length}x${t.rows[0].length}${t.ruled ? '' : ' unruled'}`).join(', ')})`);
++  ok(grids[0] === '| Code | Name | Amount |\n| A1 | Alpha | 1,200.00 |\n| B2 | Beta | 85.50 |\n| C3 | Gamma and Delta | 7.00 |', `${mode}: a stroked table, the wrapped cell one cell\n${grids[0]}`);
++  ok(grids[1] === '| Region | 2025 |  |\n|  | Q1 | Q2 |\n| North | 10 | 20 |\n| South | 30 | 40 |', `${mode}: borders drawn as boxes, a merged header\n${grids[1]}`);
++  ok(p1.tables[1] && p1.tables[1].rows[0][2] === null && p1.tables[1].rows[1][0] === null, `${mode}: the places inside merged cells are null, not empty`);
++  ok(p1.tables[2] && !p1.tables[2].ruled && grids[2] === '| Item | Due | Amount |\n| Rent | 01/05 | 1,200.00 |\n| Power | 01/12 | 88.15 |\n| Water | 01/20 | 41.70 |\n| Phone | 01/28 | 65.00 |', `${mode}: a table with no lines, by how it lines up\n${grids[2]}`);
++  const text1 = p1.items.filter((i) => i.line).map((i) => i.line.words.map((w) => w.t).join(' ')).join('\n');
++  ok(/Quarterly report/.test(text1) && /the results of/.test(text1), `${mode}: the title and the prose are lines, not tables`);
++  const p2 = layoutOf(buf, 2);
++  const t2 = p2.items.map((i) => i.line.words.map((w) => w.t).join(' '));
++  ok(t2[0] === 'Résumé ✓' && t2[1] === '2026', `${mode}: two-byte codes through a ToUnicode CMap, bfchar and both bfrange forms (${JSON.stringify(t2)})`);
++  const p3 = layoutOf(buf, 3);
++  ok(p3.tables.length === 1 && pdfTableText(p3.tables[0]) === '| Key | Value |\n| port | 7001 |', `${mode}: a turned page's table, the right way up (${p3.tables.map(pdfTableText).join(' / ')})`);
++  const p4 = layoutOf(buf, 4);
++  ok(!p4.items.length && p4.notes.some((n) => /image \(a scan\)/.test(n)), `${mode}: a scanned page says it is an image (${p4.notes.join('; ')})`);
++  const p5 = layoutOf(buf, 5);
++  ok(p5.items.some((i) => i.line && i.line.words.map((w) => w.t).join(' ') === 'Filled value'), `${mode}: a form field's value, from its appearance`);
++  const p6 = layoutOf(buf, 6).items.map((i) => i.line.words.map((w) => w.t).join(' '));
++  ok(p6[0] === 'The first column starts here and' && p6[7] === 'This is the end of the left one.' && p6[8] === 'The second column begins at the', `${mode}: two columns, the left read first (${JSON.stringify(p6.slice(6, 10))})`);
++}
++
++console.log('\n[7] what is not read: said');
++ok(/not a PDF/.test(throws(() => new PdfDoc(Buffer.from('<html>Access denied</html>')))), 'an HTML page saved as .pdf: "not a PDF"');
++{
++  // a password on opening: the empty one does not fit U
++  const o = buildObjs();
++  const buf = writePdf(o, { mode: 'secured' });
++  const bad = Buffer.from(buf.toString('latin1').replace(/\/U <([0-9a-f]{2})/, (m, h) => `/U <${h === '00' ? '11' : '00'}`), 'latin1');
++  ok(/needs a password/.test(throws(() => new PdfDoc(bad))), 'a document that needs a password: says so');
++  // a broken xref: the offsets wrong - the objects are found by scanning
++  const plain = DOCS.plain.toString('latin1');
++  const broken = Buffer.from(plain.replace(/(\d{10}) 00000 n/g, () => '0000000099 00000 n'), 'latin1');
++  const d = new PdfDoc(broken);
++  ok(d.pages().length === 6 && d.notes.some((n) => /scanning/.test(n)), `a damaged cross-reference table: rebuilt, and said (${d.notes.join('; ')})`);
++}
++
++console.log('\n[8] the tools: pdfRead, pdfTables, and in a snippet');
++{
++  const { mkdtemp, writeFile } = await import('node:fs/promises');
++  const { tmpdir } = await import('node:os');
++  process.env.CB_HOME = process.env.CB_HOME || await mkdtemp(path.join(tmpdir(), 'cb-pdfread-home-'));
++  const proj = await mkdtemp(path.join(tmpdir(), 'cb-pdfread-proj-'));
++  const file = path.join(proj, 'report.pdf');
++  await writeFile(file, DOCS.packed);
++  const listing = await pdfReadListing(file, 'report.pdf', { pages: '1' });
++  ok(listing.startsWith('report.pdf: 6 pages, page 1 here; 3 tables'), `the listing's head (${listing.split('\n')[0]})`);
++  ok(listing.includes('[table 1.1: 4 rows x 3 columns]\n| Code | Name | Amount |') && listing.includes('[end of table 1.3]') && /\[table 1\.3: 5 rows x 3 columns, no lines drawn/.test(listing), 'each table between its markers, the unlined one said to be');
++  ok(listing.indexOf('Quarterly report') < listing.indexOf('[table 1.1') && listing.indexOf('[end of table 1.3]') < listing.indexOf('the results of'), 'in reading order: title, tables, the prose after');
++  const all = await pdfReadListing(file, 'report.pdf', {});
++  ok(/--- page 6 ---/.test(all) && /\(no text on this page - it is an image/.test(all), 'every page by default; the scanned one said');
++  const data = await pdfTablesData(file, 'report.pdf', { pages: '1,3' });
++  ok(data.pages === 6 && data.read === '1,3' && data.tables.length === 4, `pdfTables: pages read, tables (${data.tables.length})`);
++  const t1 = data.tables[0];
++  ok(JSON.stringify(t1.columns) === '["Code","Name","Amount"]' && t1.rows[2].Name === 'Gamma and Delta' && t1.rows[0].Amount === '1,200.00', `rows by column name (${JSON.stringify(t1.rows[2])})`);
++  ok(JSON.stringify(data.tables[1].columns) === '["Region","2025","2025 (2)"]' && data.tables[1].rows[0]['2025 (2)'] === 'Q2', `a merged header's columns take its name (${JSON.stringify(data.tables[1].columns)})`);
++  ok(data.tables[3] && data.tables[3].page === 3 && data.tables[3].rows[0].Value === '7001', 'the turned page\'s table');
++  const noHead = await pdfTablesData(file, 'report.pdf', { pages: 3, header: false });
++  ok(JSON.stringify(noHead.tables[0].columns) === '["column 1","column 2"]' && noHead.tables[0].rows.length === 2, 'header:false: numbered columns, every row data');
++
++  const { execute, extractContent } = await import('../src/agent/tools.mjs');
++  const snip = async (code) => { const r = String(extractContent(await execute('js_eval', { code }, {}, { projectDir: proj, cwd: proj }))); try { return JSON.parse(r); } catch { return r; } };
++  const read = String(await snip('return await pdfRead("report.pdf", { pages: 1 });'));
++  ok(read.includes('| A1 | Alpha | 1,200.00 |'), `pdfRead in a snippet (${read.split('\n')[0]})`);
++  const rows = await snip('const r = await pdfTables("report.pdf", { pages: 1 }); return r.tables.map((t) => t.rows.length);');
++  ok(JSON.stringify(rows) === '[3,3,4]', `pdfTables in a snippet: the data, parsed (${JSON.stringify(rows)})`);
++  const none = String(await snip('return await pdfRead("missing.pdf");'));
++  ok(/pdfRead\(missing\.pdf\)/.test(none) && /ENOENT|no such file|does not exist/i.test(none), `a file not there: said (${none.slice(0, 140)})`);
++  const html = path.join(proj, 'denied.pdf');
++  await writeFile(html, '<html>Access Denied</html>');
++  const notPdf = String(await snip('return await pdfTables("denied.pdf");'));
++  ok(/it is not a PDF/.test(notPdf), `not a PDF: said (${notPdf.slice(0, 140)})`);
++  const usage = String(await snip('return await pdfRead();'));
++  ok(/pdfRead\(path, \{ pages \}\): which file/.test(usage), 'no path: how to call it');
++}
++
++console.log('\n[9] the experiment\'s files, when they are here');
++const LAB = 'D:/tmp/pdf-lab';
++if (!existsSync(LAB + '/word.pdf')) console.log('  (not on this machine - skipped)');
++else {
++  const want = {
++    'word.pdf': ['5x5', '4x4 unruled', '3x3'], 'chrome.pdf': ['5x5', '4x4 unruled', '3x3'], 'excel.pdf': ['5x5', '5x5 unruled'], 'hand.pdf': ['4x3', '3x3 unruled'],
++    'enc-rc4.pdf': ['5x5', '4x4 unruled', '3x3'], 'enc-aes128.pdf': ['5x5', '4x4 unruled', '3x3'], 'enc-aes256.pdf': ['5x5', '4x4 unruled', '3x3'],
++  };
++  for (const [f, w] of Object.entries(want)) {
++    const L = layoutOf(readFileSync(`${LAB}/${f}`), 1);
++    const got = L.tables.map((t) => `${t.rows.length}x${t.rows[0].length}${t.ruled ? '' : ' unruled'}`);
++    ok(JSON.stringify(got) === JSON.stringify(w), `${f}: ${got.join(', ')}`);
++  }
++  const ex = layoutOf(readFileSync(`${LAB}/excel.pdf`), 1);
++  ok(pdfTableText(ex.tables[1]).split('\n')[1] === '| INV-1001 | 2026-01-03 | Acme Corp | 1,250.00 | Paid |', 'excel: tight columns read apart, a word space kept');
++}
++
 +console.log(`\n${pass} passed, ${fail} failed`);
-+try { server.close(); } catch {}
 +process.exit(fail ? 1 : 0);
 +
-=== change test/test-snippet-time-to-background.mjs
-base b8ca18ce0198c6ca7e25d74f
-new f90ce2aaa377837ea54271d6
-@@ 10 -0 +2
-+ *       and in both ([1], [3]) the run GOES ON: the agent reads what it was told and answers. Only the developer's own
-+ *       press ends it (prod, 2026-12-14: both ended it with "Over to you", and a hung test sat 43 min)
-@@ 47 -1 +1
--    const { results } = await run(dir, [js('await new Promise((r) => setTimeout(r, 3500)); return "LONG_DONE"'), 'It is running.\n' + C]);
-+    const { results, result, events } = await run(dir, [js('await new Promise((r) => setTimeout(r, 3500)); return "LONG_DONE"'), 'It is running.\n' + C]);
-@@ 51 -0 +1
-+    ok(/It is running\./.test(result.content) && !events.some((e) => e.type === 'assistant-text' && /Over to you/.test(e.content || '')), `the agent got its turn after it (${String(result.content).slice(0, 60)})`);
-@@ 67 -1 +1
--    const { results } = await run(dir, [js(code, ' timeout_ms="20000"'), 'Looking.\n' + C]);
-+    const { results, result, events } = await run(dir, [js(code, ' timeout_ms="20000"'), 'Looking.\n' + C]);
-@@ 70 -0 +1
-+    ok(/Looking\./.test(result.content) && !events.some((e) => e.type === 'assistant-text' && /Over to you/.test(e.content || '')), `the agent got its turn after it (${String(result.content).slice(0, 60)})`);
 === end
