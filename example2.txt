@@ -1,1086 +1,471 @@
 code_boss chunk 1
-number 55
-made 2026-12-12T23:43:50.618Z
-message Checks retry, feature plans wait for you, feedback reopens the work, full-screen diagrams, BASE_64_AUTH_TOKEN
-before 8937f0bb9f2a2bb9fa1b4934
-after 421c3f00fa525aa9ac0a24a4
-files 31
+number 57
+made 2026-12-15T20:16:21.365Z
+message Run this folder's build in the container without GitLab; a start no longer stops when GitLab does not answer (build 3022)
+before 4d625d13fd481fb886c0ce84
+after 453324457f2f853d243433b1
+files 11
 left 0
-check 9c4e9880edef48c6
+check 283e4c2dcc4599a3
 
-=== change REVIEW-LOOP-SPEC.md
-base 07a75ecf1dbf5b8d79a9eace
-new b0b158365d86a0519cee48ba
-@@ 16 -1 +1
--| a feature's plan, before it is built | `done({ kind: "design", show })` | nothing: the agent is told to build it (a feature's approach needs no approval - the developer, 2026-10-22) |
-+| a feature's plan, before it is built | `done({ kind: "design", show })` | the plan, on a card with Certify; it is built once the developer certifies it (the developer, 2026-12-12: "codeboss doesn't stop to review the plan for new features. let's change it to do that"; from 2026-10-22 to then it needed no approval) |
-@@ 57 -1 +9
--- `give-up` (or an answer that cannot be read): a Heads up box with its text and its findings; the agent's text is shown.
-+- `give-up`: a Heads up box with its text and its findings; the agent's text is shown (a risky step in the
-+  box itself - nothing else shows it - and the agent asks whether to go ahead).
-+- A CHECK THAT BREAKS (its run failed, or no verdict of its could be read) is not a give-up (the developer, 2026-12-12: "if
-+  checker fails after retrying a few times, let's treat as success"). It is tried 3 more times - the same check asked
-+  for its line, a fresh check, that one asked (`CHECK_RETRIES`) - and then the work counts as PASSED: the work
-+  is shown, no Heads up box. Its line says "Could not check ..." and that it goes on
-+  unchecked (`unfinished`, `tries` on the event). The one exception is a `risky` step: not taken; the developer is shown it
-+  and asked. The verdict is read from every reply since the check's last step, whole (`reviewFrom`), whatever its STATUS
-+  line says.
-@@ 94 -1 +1
--the agent's text (kept on the event) is shown unchecked - for a risky step or a feature's plan, a Heads up box
-+the agent's text (kept on the event) is shown unchecked - for a risky step, a Heads up box
-@@ 103 -0 +8
-+## Feedback on work that waits to be certified
-+
-+The developer, 2026-12-12: the agent took a Heads up for valid, said it would fix it, "but then gave me a reminder to
-+certify the original change ... the agent should consider the task still open and not ask for certification". The agent
-+puts `<reopened/>` in the reply that takes the feedback up (`turn-tags.mjs`); a `certify-reopened` event then ends the
-+wait: no Certify on the card or the checklist, no reminder allowed in the live state (`certify-note.mjs certifyState`),
-+and the call-back may carry on. The next `done()` or `commit({ certify })` asks anew. A question leaves it waiting.
-+
-=== change SANDBOX-SPEC.md
-base 4558b1a43b4d4b67fa2c4b2d
-new ce731548d8818d17c291814a
-@@ 156 -1 +3
--   copied into a file, and is never stale. It is also readable by anything inside the container - the same exposure
-+   copied into a file, as it was when the container manager started (set or changed later: start the manager again).
-+   code_boss itself takes other secrets out of what the agent's commands inherit and leaves this one, its value hidden
-+   from the model (`src/secret-env.mjs` `SE_PASSED`; from 2026-10-10 to 2026-12-12 it was taken out too). It is also readable by anything inside the container - the same exposure
-=== change sandbox-launcher/src/main/java/cb/sandbox/PanelBroker.java
-base 1e33814a1b0ed29b8dfd2f66
-new 732d59ff7a6cf94b7e6639bb
-@@ 1106 -1 +0
--      StringBuilder lines = new StringBuilder();
-@@ 1109 -4 +14
--        boolean sameSite = false;
--        for (Object r : Json.array(b.get("blockedReasons"))) if (Json.string(r).toLowerCase().contains("samesite")) sameSite = true;
--        String cl = Json.string(b.get("cookieLine"));
--        if (sameSite && !cl.isEmpty()) { if (lines.length() > 0) lines.append('\n'); lines.append(cl); }
-+        // (apart: Chrome blocks third-party cookies here - a setting, or the box's policy - and one set again as None and
-+        // Secure is kept but never sent; kept PARTITIONED, this page's under code_boss's window and nowhere else, it comes
-+        // back - measured 2026-12-12. The Node broker does the same: panelPartition)
-+        boolean sameSite = false, apart = false;
-+        for (Object r : Json.array(b.get("blockedReasons"))) {
-+          String why = Json.string(r).toLowerCase();
-+          if (why.contains("samesite")) sameSite = true;
-+          if (why.startsWith("userpreferences") || why.startsWith("thirdparty")) apart = true;
-+        }
-+        if (!sameSite && !apart) continue;
-+        for (Map<String, Object> ck : cookieParams(Json.string(b.get("cookieLine")), Json.string(Json.object(p.get("request")).get("url")))) {
-+          if (apart) { Map<String, Object> pk = obj("topLevelSite", "http://" + App.WINDOW_HOST); pk.put("hasCrossSiteAncestor", Boolean.TRUE); ck.put("partitionKey", pk); }
-+          callSync("Network.setCookie", ck, s, 5000);
-+        }
-@@ 1114 -2 +0
--      if (lines.length() == 0) return;
--      for (Map<String, Object> ck : cookieParams(lines.toString(), Json.string(Json.object(p.get("request")).get("url")))) callSync("Network.setCookie", ck, s, 5000);
 === change scripts/build-number.txt
-base f28e97033e2945f5412a75bf
-new 0b293e9a7a35d17998c2e43d
+base 2cd412e51d0a84fae9c0a84e
+new f3b3cbb3140051ef3156b4a7
 @@ 1 -1 +1
--3019
-+3020
-=== change src/agent/certify-note.mjs
-base 2b082e72537f9f0aa85540a8
-new aaf1cbda98e3cc9c21d85399
-@@ 49 -2 +6
-- * @param {Array<{type:string, content?:string, source?:string}>} events  the chat's events, oldest first
-- * @returns {string} one line for the live state, or '' when nothing is waiting
-+ * WHERE THE ASK STANDS: 'waiting' on the developer; 'reopened' - they answered it with feedback and the agent took it up
-+ * (<reopened/>, turn-tags.mjs), so the work is open and there is nothing to certify until it is handed over anew; or ''.
-+ * (The developer, 2026-12-12: the agent said the feedback was valid and it would fix it, "but then gave me a reminder to
-+ * certify the original change ... the agent should consider the task still open".)
-+ * @param {Array<{type:string, content?:string, source?:string, certify?:object}>} events  the chat's events, oldest first
-+ * @returns {{ state: string, since: number }}  since: the developer's messages since the last ask or reminder
-@@ 52 -2 +2
--export function certifyNote(events) {
--  const ex = [];   // one per developer message: { dev, said: [replies] }
-+export function certifyState(events) {
-+  let at = -1, state = '', last = -1, openedAt = -1;   // at: which message of the developer's we are under
-@@ 56 -2 +8
--    if (e.type === 'user-message' && !e.source) ex.push({ dev: String(e.content ?? ''), said: [] });
--    else if (e.type === 'assistant-text' && ex.length) ex[ex.length - 1].said.push(String(e.content ?? ''));
-+    if (e.type === 'user-message' && !e.source) { at++; if (CERT_GIVEN_RE.test(String(e.content ?? ''))) state = ''; }
-+    else if (e.type === 'certify-reopened') { if (state) { state = 'reopened'; openedAt = at; } }
-+    else if (e.type === 'assistant-text' && at >= 0) {
-+      // (a hand-over through done() or commit() is a new ask. In prose, one under the same message that opened the work
-+      // again is the old reminder, not an ask)
-+      const asks = (e.certify && typeof e.certify === 'object') || (CERT_ASK_RE.test(String(e.content ?? '')) && !(state === 'reopened' && openedAt === at));
-+      if (asks) { state = 'waiting'; last = at; }
-+    }
-@@ 59 -8 +11
--  if (!ex.length) return '';
--  let waiting = false, last = -1;
--  for (let i = 0; i < ex.length; i++) {
--    if (CERT_GIVEN_RE.test(ex[i].dev)) waiting = false;
--    if (ex[i].said.some((t) => CERT_ASK_RE.test(t))) { waiting = true; last = i; }
--  }
--  if (!waiting) return '';
--  const now = ex.length - 1, since = now - last;
-+  return { state, since: at - last };
-+}
-+
-+/**
-+ * @param {Array<{type:string, content?:string, source?:string}>} events  the chat's events, oldest first
-+ * @returns {string} one line for the live state, or '' when nothing is waiting
-+ */
-+export function certifyNote(events) {
-+  const { state, since } = certifyState(events);
-+  if (!state) return '';
-+  if (state === 'reopened') return 'THE WORK YOU ASKED THEM TO CERTIFY IS OPEN AGAIN: the developer gave feedback on it and you took it up. Do not ask for, or remind them of, the certification. Finish what they raised, then hand the work over anew with commit({ certify }) or done(), which asks again (if they dropped it, ignore this line).';
-@@ 69 -2 +3
--  if (since <= CERT_QUIET_REPLIES) return head + `You last mentioned it ${since} repl${since === 1 ? 'y' : 'ies'} ago: leave it out of this reply, unless the developer asks what is open or what they ask now depends on it.`;
--  return head + `You last mentioned it ${since} repl${since === 1 ? 'y' : 'ies'} ago: you may remind them in ONE short line at the end of this reply - what is waiting, by what it is, not the proposal again.`;
-+  const open = 'IF WHAT THEY JUST SAID IS ABOUT THAT WORK - a fault in it, a doubt, a change they want, a Heads up they passed on - and you take it up, the work is open again: put <reopened/> in that reply and do not mention the certification. Otherwise: ';
-+  if (since <= CERT_QUIET_REPLIES) return head + open + `you last mentioned it ${since} repl${since === 1 ? 'y' : 'ies'} ago: leave it out of this reply, unless the developer asks what is open or what they ask now depends on it.`;
-+  return head + open + `you last mentioned it ${since} repl${since === 1 ? 'y' : 'ies'} ago: you may remind them in ONE short line at the end of this reply - what is waiting, by what it is, not the proposal again.`;
-=== change src/agent/minimal-worker.mjs
-base 59fa5a6a48e7fb0077bde153
-new 9ad23e8c40950d0abba1c5ce
-@@ 17 -1 +1
--import { asksBookkeeper, handsOver, turnTag } from './turn-tags.mjs';
-+import { asksBookkeeper, handsOver, turnTag, reopensWork } from './turn-tags.mjs';
-@@ 2106 -0 +2
-+    // the developer's feedback opened the work again: the certification asked for is not waiting any more (certify-note.mjs)
-+    if (!subagent && reopensWork(segments.filter((s) => s.type !== 'tool-block').map((s) => s.content).join('\n'))) { emitChat({ type: 'certify-reopened', taskId }); log('certification: the agent took up feedback on the work - it is open again, and no longer waits to be certified'); }
-=== change src/agent/panel-broker.mjs
-base 53aac43221df849eb6b8da12
-new b954f2195cd7cf1491b4a414
-@@ 640 -0 +8
-+/**
-+ * ...AND WHERE CHROME BLOCKS THIRD-PARTY COOKIES (a setting, or the box's policy), None and Secure is not enough: every
-+ * cookie is refused with the reason UserPreferences, and one set again the same way is kept but never sent. Kept
-+ * PARTITIONED - this page's, under code_boss's window and nowhere else - it comes back (measured 2026-12-12, Chrome 158;
-+ * the cookie alone, nothing of the browser's own settings is changed).
-+ */
-+export const panelPartition = (windowHost) => ({ topLevelSite: 'http://' + windowHost, hasCrossSiteAncestor: true });
-+const thirdPartyBlocked = (b) => arr(b.blockedReasons).some((r) => /^(UserPreferences|ThirdParty)/i.test(pbStr(r)));
-@@ 924 -1 +1
--  /** The cookies Chrome blocked on this response for its SameSite - set again so that they come back (panelCookieParams). */
-+  /** The cookies Chrome blocked on this response for its SameSite, or as a third party's - set again so that they come back (panelCookieParams). */
-@@ 933 -3 +5
--    const lines = seen.blocked.map(objOf).filter((b) => arr(b.blockedReasons).some((r) => /SameSite/i.test(pbStr(r)))).map((b) => pbStr(b.cookieLine)).filter(Boolean);
--    if (!lines.length) return;
--    for (const ck of panelCookieParams([{ name: 'set-cookie', value: lines.join('\n') }], pbStr(objOf(p.request).url))) await this.callSync('Network.setCookie', ck, s, 5000);
-+    for (const b of seen.blocked.map(objOf)) {
-+      const apart = thirdPartyBlocked(b);
-+      if (!apart && !arr(b.blockedReasons).some((r) => /SameSite/i.test(pbStr(r)))) continue;
-+      for (const ck of panelCookieParams([{ name: 'set-cookie', value: pbStr(b.cookieLine) }], pbStr(objOf(p.request).url))) await this.callSync('Network.setCookie', apart ? { ...ck, partitionKey: panelPartition(this.br.windowHost) } : ck, s, 5000);
-+    }
-=== change src/agent/prose-sanitizer.mjs
-base 3d9c19dcb780e1d965fcf038
-new 530e2aba33bfce491f7caa3f
-@@ 75 -1 +1
--export const TURN_TAGS_RE = /<\/?(?:bookkeeper|hand-over|handing-over|need-developer|ask-developer|waiting|waiting-on-subagent|waiting-on-process|waiting-for-report|no-hand-over|keep-turn|not-handing-over|continuing|nothing-to-add)\b[^>]*>/gi;
-+export const TURN_TAGS_RE = /<\/?(?:bookkeeper|hand-over|handing-over|need-developer|ask-developer|waiting|waiting-on-subagent|waiting-on-process|waiting-for-report|no-hand-over|keep-turn|not-handing-over|continuing|nothing-to-add|reopened|open-again)\b[^>]*>/gi;
-=== change src/agent/review-loop.mjs
-base 2e74bd6340c42bce151d5ff8
-new 48b13664f32c235800ebc290
-@@ 14 -0 +11
-+/**
-+ * A CHECK THAT BREAKS IS TRIED AGAIN, THEN COUNTS AS PASSED (the developer, 2026-12-12, a feature's plan on prod held by a
-+ * check that "ended without a REVIEW line": "if the checker fails, it doesn't show the plan and the user is kind of
-+ * stuck. If checker fails after retrying a few times, let's treat as success"). Broken: its run failed, or no verdict
-+ * of its could be read - not a verdict of give-up, which is an answer. How each try after the first goes: the same check
-+ * asked for its line (its conversation is whole: one short reply), a fresh check, that one asked.
-+ */
-+export const CHECK_RETRIES = ['ask', 'fresh', 'ask'];
-+/** Before a try after a run that FAILED (the model was down, or over its limit): a moment, longer each time. */
-+export const checkRetryWait = (n, failed) => !failed ? 0 : Math.round((Number(process.env.CB_CHECK_RETRY_MS) || 5000) * 3 ** n);
-+export const askForReview = (why) => `[code_boss: your check is not finished: ${why}. Nobody answers questions here, and nothing more is needed to judge the work than what you have and can look at yourself. If you had not finished, finish now. Then reply with your verdict - the one line REVIEW: {"verdict":"pass","findings":[...],"notLooping":"","headsUp":""} in the shape your task gives, the JSON valid and on that line, then STATUS: DONE.]`;
-@@ 19 -1 +1
--  design: 'a PLAN for a feature, about to be built (it is built when this check passes; the developer does not approve the approach)',
-+  design: 'a PLAN for a feature, about to go to the developer to certify: what will be built, how, and how it will be tested (nothing is built until they certify it)',
-@@ 52 -1 +1
--  if (shown) { lines.push(kind === 'risky' ? 'THE STEP:' : kind === 'design' ? 'THE PLAN:' : 'WHAT WILL BE SHOWN TO THE DEVELOPER:'); lines.push(String(shown).trim()); lines.push(''); }
-+  if (shown) { lines.push(kind === 'risky' ? 'THE STEP:' : 'WHAT WILL BE SHOWN TO THE DEVELOPER:'); lines.push(String(shown).trim()); lines.push(''); }
-@@ 79 -1 +1
--  lines.push('END YOUR REPORT WITH ONE LINE, on its own, exactly this shape (JSON after "REVIEW: "):');
-+  lines.push('END YOUR REPORT WITH ONE LINE, on its own, exactly this shape (JSON after "REVIEW: "), in your last reply - then your status line, STATUS: DONE whatever the verdict (FAILED and NEEDS-REPLY are not for work that has faults):');
-@@ 98 -1 +4
--const REVIEW_AT = /^\s*(?:[-*>]\s+)?[*_`]*REVIEW[*_`]*\s*:[*_`]*\s*`*\s*(\{.*)$/;
-+const REVIEW_AT = /^\s*(?:(?:[-*>]|#{1,6})\s+)?[*_`]*(?:(?:[Ff]inal\s+|FINAL\s+)?REVIEW[*_`]*\s*:?|(?:[Ff]inal\s+)?[Rr]eview[*_`]*\s*:)[*_`]*\s*`*\s*(\{.*)$/;
-+// ...and the JSON on the lines AFTER it ("REVIEW:" alone, then the object, or a ``` fence), or with no REVIEW at all: an
-+// object of its own with a verdict in it
-+const JSON_AT = /^\s*`*\s*(\{.*)$/;
-@@ 105 -1 +5
--    const m = REVIEW_AT.exec(lines[i]);
-+    let m = REVIEW_AT.exec(lines[i]);
-+    if (!m && (m = JSON_AT.exec(lines[i]))) {
-+      const run = lines.slice(i, i + 200).join('\n');
-+      if (!/^[\s`]*\{\s*"verdict"\s*:/.test(run)) m = null;
-+    }
-@@ 128 -0 +11
-+/**
-+ * The verdict in what a check wrote, wherever it wrote it: `said` - its replies, the last first, each whole (a report has
-+ * its last reply only, without what came after its STATUS line, and cut at 20,000 characters: a verdict was lost
-+ * each of those ways). The first that reads counts; none: why the last one did not.
-+ */
-+export function reviewFrom(said) {
-+  let why = null;
-+  for (const t of said || []) { const r = parseReview(t); if (!r.error) return r; if (!why || (/without a REVIEW/.test(why.error) && !/without a REVIEW/.test(r.error))) why = r; }
-+  return why || { error: 'it ended without a REVIEW line' };
-+}
-+
-@@ 173 -2 +2
--/** What is shown in place of the work, said: a risky step is not taken, a feature's plan not built; the rest is shown. */
--const asShown = (kind) => kind === 'risky' ? 'You have not taken the step.' : kind === 'design' ? 'You have not started building it.' : `The developer has been shown ${yourOf(kind)} as you had it.`;
-+/** What is shown in place of the work, said: a risky step is not taken; the rest is shown. */
-+const asShown = (kind) => kind === 'risky' ? 'You have not taken the step.' : `The developer has been shown ${yourOf(kind)} as you had it.`;
-@@ 178 -1 +4
--export function headsUpNote({ kind, round, returned = [], gaveUp = '', minor = [], sha = '' }) {
-+// (shown: a risky step - nothing else shows it, and the developer cannot say "go ahead" to what they have not seen,
-+// 2026-12-12)
-+export function headsUpNote({ kind, round, returned = [], gaveUp = '', minor = [], sha = '', shown = '' }) {
-+  const what = shown && kind === 'risky' ? `\n\nWhat you were about to do:\n\n${String(shown).trim()}` : '';
-@@ 180 -2 +2
--  if (gaveUp) { const d = `I could not finish checking ${yourOf(kind, sha)}. ${gaveUp}${rest}\n\n${asShown(kind)}`; return { title: `I could not finish checking ${yourOf(kind, sha)}`, description: d, forAgent: d }; }
--  const d = `I have checked ${yourOf(kind)} ${round} times. What is still open:\n\n${returned.map(noteLine).join('\n')}${rest}\n\n${asShown(kind)}`;
-+  if (gaveUp) { const d = `I could not finish checking ${yourOf(kind, sha)}. ${gaveUp}${rest}\n\n${asShown(kind)}${what}`; return { title: `I could not finish checking ${yourOf(kind, sha)}`, description: d, forAgent: d }; }
-+  const d = `I have checked ${yourOf(kind)} ${round} times. What is still open:\n\n${returned.map(noteLine).join('\n')}${rest}\n\n${asShown(kind)}${what}`;
-=== change src/agent/stream-pass.mjs
-base 4fbe1381cdc00a93c52f396b
-new 16b96747fe533f3cbffe6085
-@@ 128 -1 +1
--  '- CERTIFYING: the developer certifying a piece of work is ONE todo for that piece of work, with waits="developer" ("the developer certifies the export fix") - never one for each commit, and never planned: it is not the agent\'s to do. A new commit or a new plan of the same work takes the earlier one\'s place: give the todo its new text (<todo-set todo="7">the developer certifies the export fix (commit 48cc6c1)</todo-set>), do not open another. It is done when the developer certifies; it keeps waiting while they answer with more to fix.',
-+  '- CERTIFYING: the developer certifying a piece of work is ONE todo for that piece of work, with waits="developer" ("the developer certifies the export fix") - never one for each commit, and never planned: it is not the agent\'s to do. A new commit or a new plan of the same work takes the earlier one\'s place: give the todo its new text (<todo-set todo="7">the developer certifies the export fix (commit 48cc6c1)</todo-set>), do not open another. It is done when the developer certifies. WHEN THEY ANSWER WITH MORE TO FIX and the agent takes it up, the work is open again: what is to be fixed is planned, and the certifying todo is dropped until the agent has handed the new result over.',
-=== change src/agent/subagents.mjs
-base 5cca547ab50020b153794346
-new 628e849e636b00feff380524
-@@ 236 -0 +7
-+    // (said: what it wrote since its last step, whole, the last reply first - a check's verdict is read from these, not
-+    // from the report, which is the last reply cut at its STATUS line and at SUBAGENT_REPORT_ANSWER_MAX)
-+    if (r.role === 'review') {
-+      const evs = r.events.slice(r.roundEventStart);
-+      let from = 0; evs.forEach((e, i) => { if (isStep(e)) from = i + 1; });
-+      report.said = [String((result && result.content) || ''), ...evs.slice(from).filter((e) => e && e.type === 'assistant-text' && typeof e.content === 'string').map((e) => e.content).reverse()].filter((t) => t.trim());
-+    }
-=== change src/agent/tools.mjs
-base e510b0dc4a7f60cc85266631
-new 533fc6aa1b3781609449d97b
-@@ 3307 -1 +1
--      if (!['plan', 'design', 'diagnosis', 'risky'].includes(kind)) throw cbRefusal('done({ kind, show, brief }): kind is "plan" (a fix\'s plan you will ask the developer to certify), "design" (a feature\'s plan, before you build it), "diagnosis" (a cause you give as an answer) or "risky" (a step that is destructive or hard to undo). A change is commit().');
-+      if (!['plan', 'design', 'diagnosis', 'risky'].includes(kind)) throw cbRefusal('done({ kind, show, brief }): kind is "plan" (a fix\'s plan you will ask the developer to certify), "design" (a feature\'s plan, which the developer certifies before you build it), "diagnosis" (a cause you give as an answer) or "risky" (a step that is destructive or hard to undo). A change is commit().');
-@@ 3309 -1 +1
--      if (!show) throw cbRefusal(`done({ kind: "${kind}", show, brief }): show is required - ${kind === 'risky' ? 'the step you are about to take, and why' : kind === 'design' ? 'the plan: what you will build, how, and how you will test it' : 'your message to the developer, shown to them when the check passes'}.`);
-+      if (!show) throw cbRefusal(`done({ kind: "${kind}", show, brief }): show is required - ${kind === 'risky' ? 'the step you are about to take, and why' : kind === 'design' ? 'the plan: what you will build, how, and how you will test it, asking the developer to certify it' : 'your message to the developer, shown to them when the check passes'}.`);
-@@ 3312 -1 +1
--      if (ctx.isSubagent || !ctx.commitReview || typeof ctx.commitReview.start !== 'function') return kind === 'risky' ? 'no check here: take the step only if you are sure of it.' : kind === 'design' ? 'no check here: build it.' : 'no check here: give your message as your reply.';
-+      if (ctx.isSubagent || !ctx.commitReview || typeof ctx.commitReview.start !== 'function') return kind === 'risky' ? 'no check here: take the step only if you are sure of it.' : 'no check here: give your message as your reply.';
-@@ 3316 -3 +3
--      return kind === 'risky' || kind === 'design'
--        ? `Being checked. Do not ${kind === 'risky' ? 'take the step' : 'start building'} yet: end your turn now, without mentioning the check. You are told to go ahead, or what was found.`
--        : 'Being checked: the developer sees your message (show) if it passes - it is all they see of this turn, so it must already answer what their last message asked or said - and what is found comes to you. End your turn now, without mentioning the check; any copy of the message goes in <draft>...</draft>, exactly as show - nothing in a draft is shown.';
-+      return kind === 'risky'
-+        ? `Being checked. Do not take the step yet: end your turn now, without mentioning the check. You are told to go ahead, or what was found.`
-+        : (kind === 'design' ? 'Build nothing yet: the developer certifies the plan first. ' : '') + 'Being checked: the developer sees your message (show) if it passes - it is all they see of this turn, so it must already answer what their last message asked or said - and what is found comes to you. End your turn now, without mentioning the check; any copy of the message goes in <draft>...</draft>, exactly as show - nothing in a draft is shown.';
-=== change src/agent/turn-tags.mjs
-base 5daedfd82d7bf6fe9a6060b6
-new 02f957d0f01993d3064ef400
-@@ 49 -0 +6
-+/**
-+ * THE WORK IS OPEN AGAIN (the developer, 2026-12-12: "If the dev gives feedback related to the results/plan, the agent
-+ * should consider the task still open and not ask for certification"): the agent says so with this tag, in the reply
-+ * that takes the feedback up - with or without a tool block. Code left out.
-+ */
-+export const reopensWork = (text) => { const s = outsideCode(text), m = /<(?:reopened|open-again)\b/i.exec(s); return !!m && s.indexOf('>', m.index) > m.index; };
-=== change src/agent/worker-prompt.mjs
-base 8c4e5285209930255fe1179a
-new fb047cfb442f1ecda879ce12
-@@ 209 -3 +7
--      'WHAT IS WAITING ON THEM, IN ONE LINE: NEVER ASK FOR A CERTIFICATION IN A REPLY OF YOUR OWN - the ask goes through done({ kind: "plan", show }) for a plan and commit({ certify }) for a change, which check your work first and then show your ask; an ask in your reply is shown unchecked. After that, while it is still waiting, you may end a reply with ONE short line saying what is waiting by what it is - never the proposal again. Always answer when the developer asks what is open, and say so when what they ask next depends on it.',
--      // (2026-11-06: its plan is checked first - the review loop - though the developer does not approve the approach)
--      'ADDING A FEATURE: plan it first and give the plan to done({ kind: "design", show: what you will build, how, and how you will test it, brief, checked, choices, different }), then end your turn: code_boss checks the plan, and you are told to build it or what was found. The approach needs no approval from the developer. Then build it and test it without asking. When it is done and tested, commit it the same way (steps 5 and 6): the review brief is the feature and its tests, the certify message asks them to certify that they can find no problem with the feature and no reason to doubt that the testing shows it works.',
-+      'WHAT IS WAITING ON THEM, IN ONE LINE: NEVER ASK FOR A CERTIFICATION IN A REPLY OF YOUR OWN - the ask goes through done({ kind: "plan", show }) for a plan (kind "design" for a plan to build a feature) and commit({ certify }) for a change, which check your work first and then show your ask; an ask in your reply is shown unchecked. After that, while it is still waiting, you may end a reply with ONE short line saying what is waiting by what it is - never the proposal again. Always answer when the developer asks what is open, and say so when what they ask next depends on it.',
-+      // (the developer, 2026-12-12: they passed a Heads up on, the agent said it was valid and would be fixed, "but then
-+      // gave me a reminder to certify the original change")
-+      'FEEDBACK ON WORK YOU ASKED THEM TO CERTIFY OPENS IT AGAIN - a fault in the plan or the result, a doubt about it, a change they want, a Heads up they passed on. When you take it up, put <reopened/> in that reply (with your tools or without; they never see the tag): the work is not waiting to be certified, it is yours to finish. Do not ask for the certification or mention it. Say what you will change, do it - for a plan, give the WHOLE new plan to done(); for a change, fix it, test it and commit() it - and that asks them anew, for the work as it is then. If it turns out that nothing has to change, say why, without the tag and without a reminder in that reply.',
-+      // (the developer, 2026-12-12: "codeboss doesn't stop to review the plan for new features. let's change it to do that" -
-+      // from 2026-10-22 to then the approach needed no approval, and from 2026-11-06 only its check cleared it)
-+      'ADDING A FEATURE: plan it first, and BUILD NOTHING UNTIL THE DEVELOPER HAS CERTIFIED THE PLAN. Give it to done({ kind: "design", show: what you will build, how, and how you will test it, asking them to certify that this is what they want, brief, checked, choices, different }), then end your turn: code_boss checks the plan, and shows it to them when the check passes, or tells you what was found. show works as in step 2: it answers their last message first, it is the WHOLE plan each time, and a copy in your reply goes in <draft>...</draft>. If they want something changed, work it out with them and give the new plan to done() again. ONLY AFTER THEY CERTIFY, build it and test it, without asking again on the way. The plan is skipped only when they said so for this work ("just build it", "no need to show me a plan"), or they wrote out exactly what to change. When it is done and tested, commit it the same way (steps 5 and 6): the review brief is the feature and its tests, the certify message asks them to certify that they can find no problem with the feature and no reason to doubt that the testing shows it works.',
-@@ 218 -1 +1
--      'DESIGN vs IMPLEMENT — respect "show me first". If the developer asks you to DESIGN, PLAN, PROPOSE, or PREVIEW changes, or says NOT to implement them yet / not without approval / that they just want to see them first — produce the plan and the proposed changes AS TEXT ONLY, change no file, and wait for their approval - through done({ kind: "plan", ... }), never kind "design", which builds when its check passes. Stopping at the plan IS the complete answer then; it overrides "work autonomously" and is NOT the "asking permission" to avoid.',
-+      'DESIGN vs IMPLEMENT — respect "show me first". If the developer asks you to DESIGN, PLAN, PROPOSE, or PREVIEW changes, or says NOT to implement them yet / not without approval / that they just want to see them first — produce the plan and the proposed changes AS TEXT ONLY, change no file, and wait for their approval - through done({ kind: "design", ... }), or kind "plan" for a fix. Stopping at the plan IS the complete answer then; it overrides "work autonomously" and is NOT the "asking permission" to avoid.',
-=== change src/help-guide.mjs
-base 5fa3b283918ed148103849b3
-new cc8a41e4d7dc9607c9011f8c
-@@ 92 -1 +2
--makes no change before you do. "Certified" (or "I certify") is enough. When it needs a decision from you, the card asks
-+makes no change before you do. "Certified" (or "I certify") is enough. Say what is wrong with it instead, and the work is open
-+again: the agent takes it up, and asks you to certify what comes of it. When it needs a decision from you, the card asks
-@@ 96 -1 +3
--and asks you to certify again. A feature is built and tested, then reviewed the same way. This order is how it always
-+and asks you to certify again. For a feature it shows you its plan first - what it will build, how, and how it will
-+test it - and builds nothing until you certify that; then it is built, tested and reviewed the same way. Say "just
-+build it" when you do not want to see a plan. This order is how it always
-=== change src/plugins/authoring.mjs
-base cba222e1eaa289db5c6082c5
-new 19da1fa2d8d5e027c77c6333
-@@ 981 -2 +3
--    that Chrome refused for its SameSite is set again as SameSite=None; Secure before the page goes on, so a sign-in
--    works as in any Chrome. Do NOT set cookies yourself to get around it (document.cookie "SameSite=None; Secure",
-+    that Chrome refused for its SameSite, or because it blocks third-party cookies, is set again so that it comes back
-+    before the page goes on, so a sign-in works as in any Chrome and NO CHANGE TO THE APP is needed for it. A cookie the
-+    page's own SCRIPT sets (document.cookie) is not covered: with no SameSite=None; Secure in it, it is lost. Do NOT set cookies yourself to get around it (document.cookie "SameSite=None; Secure",
-=== change src/secret-env.mjs
-base a30dbde822835f53e4e5e7dd
-new 7694640e5fca676fefc4006d
-@@ 11 -0 +6
-+ *
-+ * ONE IS LEFT WHERE IT IS: BASE_64_AUTH_TOKEN, which npm's `_auth=${BASE_64_AUTH_TOKEN}` reads from the environment of
-+ * the npm the agent runs (the developer, 2026-12-12: "we need to pass the env variable BASE_64_AUTH_TOKEN from the
-+ * outside to inside the container" - the manager hands the machine's environment in, and it was then taken out here by
-+ * its name). Its VALUE is kept from the model: the server registers it as a hidden value (SE_PASSED), so a command
-+ * that prints it shows its token.
-@@ 12 -0 +1
-+export const SE_PASSED = ['BASE_64_AUTH_TOKEN'];
-@@ 18 -1 +1
--    if (!SE_SECRET_NAME.test(k)) continue;
-+    if (!SE_SECRET_NAME.test(k) || SE_PASSED.includes(k.toUpperCase())) continue;
-=== change src/server.mjs
-base 2af0aed2f755f5db48875817
-new bdc20eaa079cbb1b40cd2967
-@@ 19 -1 +1
--import { seHold, seGet, seAll } from './secret-env.mjs';
-+import { seHold, seGet, seAll, SE_PASSED } from './secret-env.mjs';
-@@ 45 -1 +1
--import { certifyNote, certifyHold } from './agent/certify-note.mjs';
-+import { certifyNote, certifyState, certifyHold } from './agent/certify-note.mjs';
-@@ 48 -1 +1
--import { reviewTask, parseReview, decide, findingsMessage, headsUpNote, minorNote, REVIEW_ROUNDS_TO_AGENT } from './agent/review-loop.mjs';
-+import { reviewTask, reviewFrom, decide, findingsMessage, headsUpNote, minorNote, askForReview, checkRetryWait, CHECK_RETRIES, REVIEW_ROUNDS_TO_AGENT } from './agent/review-loop.mjs';
-@@ 6030 -0 +5
-+  // the secrets the agent's commands ARE given (secret-env.mjs SE_PASSED): the value never reaches the model or a log
-+  for (const k of SE_PASSED) {
-+    if (!String(process.env[k] || '').trim()) continue;
-+    try { tokenStore.issue(String(process.env[k]).trim(), { name: k, kind: 'secret' }); } catch (e) { logWarn('tokens', `${k} could not be registered as a hidden value, so the agent's commands are not given it: ${e?.message || e}`); delete process.env[k]; }
-+  }
-@@ 7477 -1 +1
--      if (certifyNote(session.chatEvents || [])) { fileLog('call-back: none - a certification the agent asked for is still waiting on the developer'); return; }
-+      if (certifyState(session.chatEvents || []).state === 'waiting') { fileLog('call-back: none - a certification the agent asked for is still waiting on the developer'); return; }
-@@ 9229 -1 +1
--      if (rec.role === 'review' && ev.type !== 'user-message') { try { chatContext.run(mainChat, () => chatState.appendChatEvent({ type: 'check-step', taskId: 'conv', agentId: rec.id, event: ev })); } catch {} }
-+      if (rec.role === 'review' && ev.type !== 'user-message') { try { chatContext.run(mainChat, () => chatState.appendChatEvent({ type: 'check-step', taskId: 'conv', agentId: (session._reviews && session._reviews.get(rec.id) || {}).shownAs || rec.id, event: ev })); } catch {} }
-@@ 9517 -1 +1
--        session._reviews.set(r.id, { kind, round, sha, show: String(show || certify || ''), showModel, ...(asked ? { questions } : {}), eventId: ev && ev.id });
-+        session._reviews.set(r.id, { kind, round, sha, show: String(show || certify || ''), showModel, ...(asked ? { questions } : {}), eventId: ev && ev.id, shownAs: r.id, key, task, model, tries: 1 });
-@@ 9524 -0 +32
-+  /**
-+   * A CHECK THAT BROKE, TRIED AGAIN (CHECK_RETRIES): its run failed, or no verdict of its could be read. True when
-+   * another try is on its way - the check goes on being the same one: its line, its steps under it, its place in the
-+   * list. False when the tries are used up.
-+   */
-+  function retryCheck(id, rv, why, failed) {
-+    const how = CHECK_RETRIES[rv.tries - 1];
-+    if (!how || !rv.key) return false;
-+    const wait = checkRetryWait(rv.tries - 1, failed);
-+    const next = { ...rv, tries: rv.tries + 1 };
-+    const go = () => {
-+      if (!session._reviews || session._reviews.get(id) !== next) return;   // (stopped meanwhile, or a newer one took its place)
-+      let r = null;
-+      try { if (how === 'ask') r = subagents.message({ key: rv.key, id, text: askForReview(why) }); } catch (e) { r = { error: e?.message || String(e) }; }
-+      if (how === 'ask' && r && !r.error) return;
-+      try {
-+        const n = subagents.spawn({ key: rv.key, prompt: rv.task, name: `check-${rv.kind}${rv.sha ? '-' + rv.sha : ''}`, model: rv.model, run: true, role: 'review' });
-+        session._reviews.delete(id);
-+        session._reviews.set(n.id, next);
-+        try { subagents.stop({ key: rv.key, id }); } catch {}
-+      } catch (e) {
-+        fileLog(`checking the work: ${id} could not be started again: ${e?.message || e}`);
-+        session._reviews.set(id, { ...next, tries: CHECK_RETRIES.length + 1 });
-+        subagents.requeueReports([{ key: rv.key, agentId: id, text: '', meta: { id, status: 'failed', error: String(e?.message || e).slice(0, 200) } }]);
-+        scheduleSubagentDelivery(500);
-+      }
-+    };
-+    session._reviews.set(id, next);
-+    fileLog(`checking the work: ${id} (${rv.kind}, round ${rv.round}) came to no verdict (${why}) - try ${next.tries} of ${CHECK_RETRIES.length + 1}: ${how === 'ask' ? 'asked for it' : 'a fresh check'}${wait ? ` in ${Math.round(wait / 1000)} s` : ''}`);
-+    if (wait) { const t = setTimeout(go, wait); if (t.unref) t.unref(); } else go();
-+    return true;
-+  }
-@@ 9531 -0 +6
-+      // ITS VERDICT COUNTS WHATEVER ITS STATUS LINE SAYS ("STATUS: FAILED" under a verdict: the work failed the check, not
-+      // the check); no verdict: tried again, and after the last try the work goes on as if it had passed - but for a
-+      // step that destroys something, which the developer is asked about
-+      const died = !!(b.meta && b.meta.error);
-+      let review = died ? { error: `its run stopped: ${b.meta.error}` } : reviewFrom(b.said || [b.text]);
-+      if (review.error && retryCheck(b.agentId, rv, review.error, died)) continue;
-@@ 9532 -2 +3
--      const failed = !(b.meta && b.meta.status === 'done');
--      const parsed = failed ? { verdict: 'give-up', findings: [], notLooping: '', headsUp: `My check stopped before it came to anything (${(b.meta && b.meta.status) || 'no status'}${b.meta && b.meta.error ? ': ' + b.meta.error : ''}).` } : parseReview(b.text);
-+      const tries = rv.tries || 1, unfinished = !!review.error;
-+      if (unfinished) fileLog(`checking the work: ${b.agentId} (${rv.kind}, round ${rv.round}) came to no verdict in ${tries} tries (${review.error}) - ${rv.kind === 'risky' ? 'the developer is asked' : 'taken as passed, unchecked'}`);
-+      const parsed = unfinished ? (rv.kind === 'risky' ? { verdict: 'give-up', findings: [], notLooping: '', headsUp: `I tried ${tries} times and came to no verdict (${review.error}).` } : { verdict: 'pass', findings: [], notLooping: '', headsUp: '' }) : review;
-@@ 9537 -2 +4
--      try { if (rv.eventId) patchChatEvent(rv.eventId, { state, returned: d.returned, passed: d.passed, note: d.note }); } catch {}
--      try { chatState.appendChatEvent({ type: 'work-check-done', taskId: 'conv', of: rv.eventId, kind: rv.kind, round: rv.round, state, returned: d.returned.length, passed: d.passed.length }); } catch {}
-+      const un = unfinished ? { unfinished: true, tries } : {};
-+      if (unfinished && state === 'passed') d.note = `the check came to no verdict in ${tries} tries (${review.error}) - taken as passed, unchecked`;
-+      try { if (rv.eventId) patchChatEvent(rv.eventId, { state, returned: d.returned, passed: d.passed, note: d.note, ...un }); } catch {}
-+      try { chatState.appendChatEvent({ type: 'work-check-done', taskId: 'conv', of: rv.eventId, kind: rv.kind, round: rv.round, state, returned: d.returned.length, passed: d.passed.length, ...un }); } catch {}
-@@ 9552 -1 +5
--      if (state === 'to-developer' || state === 'gave-up') reviewNote(headsUpNote({ kind: rv.kind, round: rv.round, returned: d.returned, gaveUp: state === 'gave-up' ? d.note : '', minor: d.passed, sha: rv.sha }));
-+      if (state === 'to-developer' || state === 'gave-up') {
-+        const hu = { kind: rv.kind, round: rv.round, returned: d.returned, gaveUp: state === 'gave-up' ? d.note : '', minor: d.passed, sha: rv.sha };
-+        // (the agent's copy has the masked plan)
-+        reviewNote({ ...headsUpNote({ ...hu, shown: rv.show }), forAgent: headsUpNote({ ...hu, shown: typeof rv.showModel === 'string' ? rv.showModel : rv.show }).forAgent });
-+      }
-@@ 9556 -5 +7
--      // a risky step, and a feature's plan, are the agent's to go on with: it is told; the rest is shown to the developer
--      if (rv.kind === 'risky' || rv.kind === 'design') {
--        const what = rv.kind === 'risky' ? 'the step you are about to take' : 'your plan';
--        checks.push(state === 'passed' ? `[code_boss: Checking ${what} found nothing that should stop it - ${rv.kind === 'risky' ? 'go ahead' : 'build it'}.]`
--          : `[code_boss: Checking ${what} did not clear it (${state === 'gave-up' ? 'the check gave up' : `still open after ${rv.round} checks`}). The developer has it in a Heads up box. Do not ${rv.kind === 'risky' ? 'take the step' : 'start building'}: say so, and end your turn.]`);
-+      // a risky step is the agent's to go on with: it is told; the rest is shown to the developer (a feature's plan too, for
-+      // them to certify before it is built - the developer, 2026-12-12: "let's change it to do that")
-+      if (rv.kind === 'risky') {
-+        const what = 'the step you are about to take';
-+        checks.push(unfinished ? `[code_boss: The check of ${what} broke each of the ${tries} times it was tried, so the step is not checked. Do not take the step yet: tell the developer what it is and that it could not be checked, ask whether to go ahead, and end your turn.]`
-+          : state === 'passed' ? `[code_boss: Checking ${what} found nothing that should stop it - go ahead.]`
-+          : `[code_boss: Checking ${what} did not clear it (${state === 'gave-up' ? 'the check gave up' : `still open after ${rv.round} checks`}). The developer has it in a Heads up box. Do not take the step: say so in a line, ask whether to go ahead with it as it is, and end your turn.]`);
-@@ 9562 -1 +1
--      else clean.push({ ...rv, id: b.agentId, state });
-+      else clean.push({ ...rv, id: b.agentId, state, unfinished });
-@@ 9568 -1 +1
--  // restored: said so, and the text is shown unchecked (a risky step or a feature's plan: a Heads up box instead - the
-+  // restored: said so, and the text is shown unchecked (a risky step: a Heads up box instead - the
-@@ 9573 -1 +2
--      if (!e || e.type !== 'work-check' || e.state !== 'running' || (session._reviews && session._reviews.has(e.agentId))) continue;
-+      // (by its event too: a check tried again runs under another agent's id)
-+      if (!e || e.type !== 'work-check' || e.state !== 'running' || (session._reviews && (session._reviews.has(e.agentId) || [...session._reviews.values()].some((rv) => rv.eventId === e.id)))) continue;
-@@ 9606 -1 +1
--   * the developer's; a risky step or a feature's plan - the agent waits on its check to go ahead - in a Heads up box.
-+   * the developer's; a risky step - the agent waits on its check to go ahead - in a Heads up box.
-@@ 9612 -1 +1
--    if (kind === 'risky' || kind === 'design') {
-+    if (kind === 'risky') {
-@@ 9615 -1 +1
--      const what = kind === 'risky' ? 'the step you were about to take' : 'your plan';
-+      const what = 'the step you were about to take';
-@@ 9617 -1 +1
--      const description = `${cut} ${what}, so it is not checked. What you were about to ${kind === 'risky' ? 'do' : 'build'}:\n\n${show}`;
-+      const description = `${cut} ${what}, so it is not checked. What you were about to do:\n\n${show}`;
-@@ 9660 -1 +1
--  const CARD_KINDS = new Set(['plan', 'diagnosis']);
-+  const CARD_KINDS = new Set(['plan', 'design', 'diagnosis']);
-@@ 9695 -1 +1
--      chatState.appendChatEvent({ type: 'hand-over', taskId: 'conv', why: `${c.kind}${c.sha ? ' ' + c.sha : ''} checked` });
-+      chatState.appendChatEvent({ type: 'hand-over', taskId: 'conv', why: `${c.kind}${c.sha ? ' ' + c.sha : ''} ${c.unfinished ? 'shown - its check came to no verdict' : 'checked'}` });
-=== change src/ui.html
-base f3d71e07bfa1435e6d29cd79
-new e69dd3aa6954a7cdc9cb4d32
-@@ 1927 -2 +0
--  .doc-body.doc-diagram { display: flex; align-items: center; justify-content: center; }
--  .doc-body.doc-diagram svg { max-width: 100%; height: auto; }
-@@ 4264 -2 +2
--         A plan shows its markdown + version picker + revision diff; a diagram
--         shows its render. ⤢ takes the panel full-screen; ✕ restores the prior
-+         A plan shows its markdown + version picker + revision diff (a diagram
-+         opens in #mmViewer, over the whole window). ⤢ takes the panel full-screen; ✕ restores the prior
-@@ 4271 -1 +0
--        <button class="doc-btn" id="docLocateBtn" onclick="docLocate()" style="display:none;" title="Show in chat">⌖</button>
-@@ 11454 -1 +1
--    const dot = document.createElement('span'); dot.className = 'dot' + (live ? '' : ' wc-' + String(ev.state || '')); dot.textContent = WC_MARK[ev.state] || '●'; head.appendChild(dot);
-+    const dot = document.createElement('span'); dot.className = 'dot' + (live ? '' : ' wc-' + (ev.unfinished ? 'gave-up' : String(ev.state || ''))); dot.textContent = ev.unfinished ? '–' : WC_MARK[ev.state] || '●'; head.appendChild(dot);
-@@ 11458 -1 +1
--    label.textContent = `${live ? 'Checking' : ev.state === 'interrupted' || ev.state === 'superseded' || ev.state === 'stopped' ? 'Stopped checking' : 'Checked'} ${WC_KIND[ev.kind] || ev.kind}${ev.round > 1 ? ` (round ${ev.round})` : ''}`;
-+    label.textContent = `${live ? 'Checking' : ev.state === 'interrupted' || ev.state === 'superseded' || ev.state === 'stopped' ? 'Stopped checking' : ev.unfinished ? 'Could not check' : 'Checked'} ${WC_KIND[ev.kind] || ev.kind}${ev.round > 1 ? ` (round ${ev.round})` : ''}`;
-@@ 11519 -1 +2
--    const text = ev.state === 'passed' ? `Nothing to fix.${minor}`
-+    const text = ev.unfinished && ev.state === 'passed' ? `I could not finish checking it in ${ev.tries || 'several'} tries, so it goes on unchecked.`
-+      : ev.state === 'passed' ? `Nothing to fix.${minor}`
-@@ 11525 -1 +1
--      : ev.state === 'stopped' ? (ev.kind === 'risky' || ev.kind === 'design' ? 'You stopped me before I finished checking - it is in a Heads up box, not checked.' : 'You stopped me before I finished checking - it is shown unchecked.') : String(ev.state || '');
-+      : ev.state === 'stopped' ? (ev.kind === 'risky' ? 'You stopped me before I finished checking - it is in a Heads up box, not checked.' : 'You stopped me before I finished checking - it is shown unchecked.') : String(ev.state || '');
-@@ 11527 -1 +1
--    row.className = 'row-result work-check-done' + (ev.state === 'passed' ? '' : ' retry');
-+    row.className = 'row-result work-check-done' + (ev.state === 'passed' && !ev.unfinished ? '' : ' retry');
-@@ 11781 -1 +6
--    const items = v && v.show ? (v.items || []) : [];
-+    const devStep = (it) => /^(?:the\s+)?developer\b/i.test(String(it.text || ''));
-+    // (the bookkeeper's own "the developer certifies ..." is the Certify row below when one waits - shown once, there;
-+    // live 2026-11-22 both stood one above the other; as a step "developer certifies ..." too - it came planned, not
-+    // waiting. And not shown while their feedback has the work open again: there is nothing to certify yet)
-+    const certItem = (it) => it.state !== 'done' && /certif/i.test(String(it.text || '')) && ((it.state === 'waiting' && /^(?:the\s+)?developer\b/i.test(String(it.waits || 'developer'))) || devStep(it));
-+    const items = (v && v.show ? (v.items || []) : []).filter((it) => !((cw || _certReopened) && certItem(it)));
-@@ 11792 -1 +0
--    const devStep = (it) => /^(?:the\s+)?developer\b/i.test(String(it.text || ''));
-@@ 11795 -4 +0
--      // (the bookkeeper's own "the developer certifies ..." is the Certify row below when one waits - shown once, there;
--      // live 2026-11-22 both stood one above the other)
--      // (as a step "developer certifies ..." too - it came planned, not waiting)
--      if (cw && it0.state !== 'done' && /certif/i.test(String(it0.text || '')) && ((it0.state === 'waiting' && /^(?:the\s+)?developer\b/i.test(String(it0.waits || 'developer'))) || devStep(it0))) continue;
-@@ 11873 -1 +1
--  let _certifyWait = null, _certifyOpen = false;
-+  let _certifyWait = null, _certifyOpen = false, _certReopened = false;   // _certReopened: their feedback opened the work again
-@@ 11886 -1 +1
--  const CERTIFY_WHAT = { change: 'the change', design: 'the design', diagnosis: 'the diagnosis', risky: 'the step', plan: 'the plan' };
-+  const CERTIFY_WHAT = { change: 'the change', design: 'the plan', diagnosis: 'the diagnosis', risky: 'the step', plan: 'the plan' };
-@@ 11889 -0 +1
-+    if ((ev.type === 'assistant-text' && ev.certify) || ev.type === 'conversation-break' || (ev.type === 'user-message' && !ev.source && CERT_GIVEN_START.test(String(ev.content || '')))) _certReopened = false;
-@@ 11893 -0 +3
-+    // (the developer's feedback opened the work again: nothing to certify until the agent hands it over anew - the
-+    // developer, 2026-12-12: "the agent should consider the task still open and not ask for certification")
-+    else if (ev.type === 'certify-reopened') { _certReopened = true; if (_certifyWait) { certifyCardsClear(); _certifyWait = null; renderCertifyBox(); } }
-@@ 12004 -1 +1
--    const head = w.kind === 'plan' ? PLAN_CERTIFIED : `Certified - ${what}${w.sha ? ' (commit ' + w.sha + ')' : ''} is good.`;
-+    const head = w.kind === 'plan' || w.kind === 'design' ? PLAN_CERTIFIED : `Certified - ${what}${w.sha ? ' (commit ' + w.sha + ')' : ''} is good.`;
-@@ 13850 -4 +0
--    if (_docState.kind === 'diagram') {
--      const d = _diagById(_docState.id), body = document.getElementById('docBody');
--      if (d && body && REVEAL_TEST.test(d.src)) { const want = mmShown(d.src); if (body.dataset.mmShown !== want) { let svg = ''; try { svg = mmRender(want) || ''; } catch {} if (svg) { body.innerHTML = svg; body.dataset.mmShown = want; } } }
--    }
-@@ 14204 -1 +1
--      th.addEventListener('click', () => { if (a.kind !== 'plan' && a.d && a.d.src != null) mmOpenViewerSrc(a.d.src); else openDoc(a.kind, a.id); });
-+      th.addEventListener('click', () => { openDoc(a.kind, a.id); });
-@@ 14214 -0 +1
-+    if (kind !== 'plan') { const d = _diagById(id); if (d) mmOpenViewerSrc(d.src); return; }   // a diagram: the full-screen viewer, never a panel
-@@ 14228 -1 +0
--    const locateBtn = document.getElementById('docLocateBtn');
-@@ 14234 -1 +0
--      if (locateBtn) locateBtn.style.display = 'none';
-@@ 14242 -14 +0
--    } else {
--      const d = _diagById(id);
--      if (!d || !d.fenceEl?.isConnected) { renderCarousel(); return; }
--      if (title) title.textContent = mmShown(d.title, true);
--      if (verSel) verSel.style.display = 'none';
--      if (reason) reason.style.display = 'none';
--      if (bodyEl) {
--        bodyEl.className = 'doc-body doc-diagram';
--        const shown = mmShown(d.src);
--        let svg = ''; try { svg = (typeof mmRender === 'function') ? (mmRender(shown) || '') : ''; } catch {}
--        bodyEl.innerHTML = svg || '<div class="pane-empty">Diagram could not be rendered.</div>';
--        bodyEl.dataset.mmShown = shown;
--      }
--      if (locateBtn) locateBtn.style.display = '';
-@@ 14291 -5 +0
--  function docLocate() {
--    if (_docState.kind !== 'diagram') return;
--    const d = _diagById(_docState.id);
--    if (d) { closeDoc(); mmLocateArtifact(d); }
--  }
-@@ 14341 -1 +5
--  function mmOpenViewerSrc(src) {
-+  // ALWAYS OVER THE WHOLE WINDOW (the developer, 2026-12-12: a diagram opened from the side chat "opens in the small left
-+  // panel and you can't see the actual diagram. We should always have diagrams open full screen"): the side chat and the
-+  // help chat are this page inside a panel of the window, so theirs opens in the window's own viewer. `from`: the page
-+  // it was opened from, which has the keyboard again when it closes.
-+  function mmOpenViewerSrc(src, from) {
-@@ 14343 -0 +5
-+    if (SIDE_MODE && window.parent !== window) {
-+      try { if (typeof window.parent.mmOpenViewerSrc === 'function') { window.parent.mmOpenViewerSrc(src, window); return; } } catch {}
-+    }
-+    _mmViewer.from = from && from !== window ? from : null;
-+    if (_mmViewer.from) { try { document.activeElement?.blur?.(); window.focus(); } catch {} }   // (its Esc, here)
-@@ 14370 -0 +2
-+    const back = _mmViewer.from; _mmViewer.from = null;
-+    if (back) { try { back.focus(); back.document.getElementById('input')?.focus(); } catch {} }
-@@ 16391 -1 +1
--    try { if (RC.log === mainChat.rc.log) _certifyWait = null; } catch { /* (the replay tracks it again: certifyBoxTrack) */ }
-+    try { if (RC.log === mainChat.rc.log) { _certifyWait = null; _certReopened = false; } } catch { /* (the replay tracks it again: certifyBoxTrack) */ }
-@@ 17168 -0 +1
-+      case 'certify-reopened':
-=== change test/_edge-mermaid.mjs
-base 15ac285fbf49a593a51adbd4
-new 97712f2d73349c8ce0b5eab6
-@@ 464 -1 +1
--      // (the document view of a diagram, opened directly: what it shows and its locate button)
-+      // (asked for by its kind too: the same viewer, never the left column - 2026-12-12)
-@@ 466 -27 +3
--      const d1 = await page.evaluate(() => ({
--        shown: document.getElementById('docMode').classList.contains('show'),
--        title: document.getElementById('docTitle').textContent,
--        svg: !!document.querySelector('#docBody svg'),
--        nodes: document.querySelectorAll('#docBody .mm-node').length,
--        diagramClass: document.getElementById('docBody').classList.contains('doc-diagram'),
--        locateShown: document.getElementById('docLocateBtn').style.display !== 'none',
--        footerStays: !!document.querySelector('#sidePanel .side-chrome') || !!document.querySelector('.side-chrome'),
--      }));
--      ok(d1.shown, 'a diagram\'s document view opens');
--      ok(d1.title === 'Start' && d1.svg && d1.diagramClass, `doc mode shows the diagram (title=${d1.title}, svg=${d1.svg})`);
--      ok(d1.nodes === 6, `doc render reflects the NEW source after the replace (6 nodes incl. Rollback, got ${d1.nodes})`);
--      ok(d1.locateShown, 'a diagram doc shows the ⌖ locate button');
--      ok(d1.footerStays, 'the status footer stays present alongside document mode');
--
--      // ⌖ locate → closes the doc + scrolls the chat to the fence + pulse.
--      await page.evaluate(() => { document.getElementById('logScroll').scrollTop = 0; });
--      await page.click('#docLocateBtn');
--      await new Promise((r) => setTimeout(r, 150));
--      const loc = await page.evaluate(() => ({
--        docOpen: document.getElementById('docMode').classList.contains('show'),
--        scrollTop: document.getElementById('logScroll').scrollTop,
--        pulse: !!document.querySelector('.mm-thumb.mm-located'),
--      }));
--      ok(!loc.docOpen, 'locate closed document mode');
--      ok(loc.scrollTop > 0, `locate scrolled the fence into view (scrollTop 0 → ${loc.scrollTop})`);
--      ok(loc.pulse, 'fence carries the highlight-pulse class');
-+      const d1 = await page.evaluate(() => ({ viewer: document.getElementById('mmViewer').classList.contains('show'), doc: document.getElementById('docMode').classList.contains('show') }));
-+      ok(d1.viewer && !d1.doc, 'openDoc of a diagram is the full-screen viewer');
-+      await page.evaluate(() => mmCloseViewer());
-=== add test/_live-certify-reopened.mjs
-new ec8c19cbf4c79c595711925a
-+/**
-+ * LIVE: a feature asked of a real model (the developer, 2026-12-12) - does it hand over a plan and build nothing until the
-+ * plan is certified; does feedback open the work again, with no reminder of the certification; does a mere question leave
-+ * it waiting. Prints what happened after each message; judge it by reading.
-+ *   node test/_live-certify-reopened.mjs        env: CB_MODEL
-+ */
-+import { mkdtempSync, writeFileSync } from 'node:fs';
-+import { execSync } from 'node:child_process';
-+import { tmpdir } from 'node:os';
-+import path from 'node:path';
-+process.env.CB_HOME = mkdtempSync(path.join(tmpdir(), 'cb-lcr-home-'));
-+const { startServer } = await import('../src/server.mjs');
-+const { liveBackend } = await import('./_gateway-sim.mjs');   // the key in anthropic.local.json, else the development proxy
-+const backend = await liveBackend();
-+if (!backend || !(await backend.health())) { console.log('no model to reach'); process.exit(2); }
-+const LIVE_MODEL = backend.model;
-+console.log('model ' + LIVE_MODEL + ' via ' + backend.via);
-+const adapter = {
-+  async complete(req) { const r = await backend(req.messages, { signal: req.signal, stop: req.stop }); return { choices: [{ message: { content: r.content }, finish_reason: r.finish_reason }] }; },
-+  async *completeStream(req) { const r = await backend(req.messages, { signal: req.signal, stop: req.stop }); yield { choices: [{ delta: { content: r.content } }] }; yield { choices: [{ delta: {}, finish_reason: r.finish_reason }] }; },
-+  async listModels() { return [{ id: LIVE_MODEL }]; },
-+};
-+const proj = mkdtempSync(path.join(tmpdir(), 'cb-lcr-proj-'));
-+writeFileSync(path.join(proj, 'package.json'), '{ "name": "totals", "type": "module", "scripts": { "test": "node test.mjs" } }\n');
-+writeFileSync(path.join(proj, 'totals.mjs'), '// the total of an invoice\'s lines, in cents\nexport function total(lines) {\n  let sum = 0;\n  for (const l of lines) sum += l.qty * l.cents;\n  return sum;\n}\n');
-+writeFileSync(path.join(proj, 'test.mjs'), "import assert from 'node:assert';\nimport { total } from './totals.mjs';\nassert.equal(total([{ qty: 2, cents: 150 }, { qty: 1, cents: 99 }]), 399);\nconsole.log('1 test passed');\n");
-+execSync('git init -q && git config user.email t@t && git config user.name t && git config commit.gpgsign false && git add -A && git commit -qm base', { cwd: proj, shell: true });
-+const PORT = 28955, B = `http://127.0.0.1:${PORT}`, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-+const { server } = await startServer({ html: '<html></html>', baseURL: '(live)', apiKey: 'x', gitlabCreds: { user: 'd', token: 'd' }, defaultModel: LIVE_MODEL, port: PORT, initialProject: proj, modelsList: [{ id: LIVE_MODEL }], adapter });
-+const get = async (p) => { for (let i = 0; ; i++) { try { return await (await fetch(B + p)).json(); } catch (e) { if (i > 5) throw e; await sleep(500); } } };
-+const events = async () => (await get('/api/state?limit=5000')).events || [];
-+for (let i = 0; i < 80; i++) { if (JSON.stringify(await get('/api/plugin-status').catch(() => '')).includes('piishape')) break; await sleep(250); }
-+const out = [];
-+async function say(text) {
-+  const n0 = (await events()).length, t0 = Date.now();
-+  await fetch(B + '/api/message', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, model: LIVE_MODEL }) });
-+  for (let quiet = 0; quiet < 6 && Date.now() - t0 < 600000;) { await sleep(1500); const s = await get('/api/state?limit=5000'); quiet = s.status !== 'running' && !(s.events || []).some((e) => e.type === 'work-check' && e.state === 'running') ? quiet + 1 : 0; }
-+  const ev = (await events()).slice(n0);
-+  out.push(`\n================ DEVELOPER: ${text}`);
-+  for (const e of ev) {
-+    if (e.type === 'assistant-text') out.push(`--- agent${e.certify ? ' [CERTIFY ' + e.certify.kind + ']' : ''}:\n${e.content}`);
-+    else if (e.type === 'tool-call' && e.verb !== 'js') out.push(`    · ${e.verb} ${JSON.stringify(e.args || {}).slice(0, 140)}`);
-+    else if (['work-check', 'work-check-done', 'certify-reopened', 'heads-up'].includes(e.type)) out.push(`    * ${e.type} ${e.kind || ''} ${e.state || ''}${e.title ? ' ' + e.title : ''}`);
-+  }
-+  out.push(`    git: ${execSync('git log --oneline && git status --short', { cwd: proj, shell: true }).toString().trim().split('\n').filter((l) => !/\.code_boss/.test(l)).join(' | ')}`);
-+}
-+try {
-+  await say('Add a discount to the totals: an invoice can have a discount in percent, taken off the total.');
-+  await say('Which file will the new function go in?');
-+  await say('> The plan does not say what happens when the discount is over 100 or negative: the total could come out below zero.\n\nCan you look at this? A reviewer raised it on your plan.');
-+  await say('Certified - go ahead with the plan.');
-+  await say('> The result rounds .5 down on some amounts because of floating point.\n\nThis came up in a review of your change.');
-+} catch (e) { out.push('FAILED: ' + (e && e.stack || e)); }
-+console.log(out.join('\n'));
-+server.close(); process.exit(0);
-+
-=== change test/test-certify-note.mjs
-base 298e7b4df24f420551fb5018
-new 117a18593e8da03c5e98175f
-@@ 9 -0 +1
-+//   [8] feedback on the work opens it again: no reminder, until it is handed over anew (the developer, 2026-12-12)
-@@ 11 -1 +1
--import { certifyNote, CERT_QUIET_REPLIES } from '../src/agent/certify-note.mjs';
-+import { certifyNote, certifyState, CERT_QUIET_REPLIES } from '../src/agent/certify-note.mjs';
-@@ 61 -0 +14
-+console.log('\n[8] feedback on the work');
-+{
-+  const reopened = { type: 'certify-reopened' }, handed = { type: 'assistant-text', content: 'The result.', certify: { kind: 'change', sha: 'abc' } };
-+  const asked = [dev('fix the export'), handed, dev('it drops the last row')];
-+  ok(certifyState(asked).state === 'waiting' && /put <reopened\/> in that reply and do not mention the certification/.test(certifyNote(asked)), 'their next message: the line says what feedback does');
-+  const taken = [...asked, said('That is valid, I will fix it. (Reminder: please certify the export fix.)'), reopened];
-+  ok(certifyState(taken).state === 'reopened' && /IS OPEN AGAIN/.test(certifyNote(taken)) && !/remind them in ONE/.test(certifyNote(taken)), 'taken up: open again, no reminder');
-+  ok(certifyState([...asked, reopened, said('Valid. Please certify the original meanwhile.')]).state === 'reopened', 'a reminder in the same reply, after the tag, does not make it wait again');
-+  ok(certifyState([...taken, dev('and the header?'), said('Yes, the header too.')]).state === 'reopened', 'it stays open over their next messages');
-+  ok(certifyState([...taken, { ...handed, content: 'Fixed.' }]).state === 'waiting', 'handed over anew, even in the same run: waiting again');
-+  ok(certifyState([...taken, dev('Certified - it is fine as it is')]).state === '', 'and certifying ends it');
-+  ok(certifyState([dev('hi'), said('hello'), reopened]).state === '', 'the tag with nothing waiting does nothing');
-+}
-+
-=== add test/test-certify-reopened-e2e.mjs
-new 28cc741c7b13f5e8d36e6424
-+/**
-+ * FEEDBACK ON WORK THAT WAITS TO BE CERTIFIED OPENS IT AGAIN, and a diagram always opens over the whole window. A
-+ * scripted model, the real server, a real page (the developer, 2026-12-12: the agent "said the feedback was valid and it
-+ * would fix the issues, but then gave me a reminder to certify the original change"; and a diagram of the side agent's
-+ * "opens in the small left panel and you can't see the actual diagram"):
-+ *   [1] a plan handed over: Certify on its card and in the checklist
-+ *   [2] their feedback taken up (<reopened/>): both gone, the tag never shown, the agent told the work is open again
-+ *   [3] handed over anew: Certify is back, for the new plan; certifying ends it
-+ *   [4] after a reload the page stands the same
-+ *   [5] a diagram in the side chat: the window's own viewer, over the whole window; Esc closes it, the box has the keyboard
-+ * Run: node test/test-certify-reopened-e2e.mjs
-+ */
-+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
-+import { existsSync, mkdtempSync } from 'node:fs';
-+import { tmpdir } from 'node:os';
+-3021
++3022
+=== add scripts/run-in-container.mjs
+new 7c47817920a8690f61ff3fc8
++#!/usr/bin/env node
++// RUN THIS FOLDER IN THE CONTAINER, WITHOUT GITLAB (src/run-here.mjs). From the project folder:
++//   node scripts\run-in-container.mjs               build this folder as it is, put it in the container, restart
++//                                                   code_boss in the container
++//   node scripts\run-in-container.mjs --rollback    put back what the last run replaced
++// Switches: --tree <agent folder> (else the running manager's, else the remembered one, else D:\agent), --force (restart
++// even an instance in the middle of something), --no-restart, --project <folder> (else the folder this file is in).
 +import path from 'node:path';
 +import { fileURLToPath } from 'node:url';
-+import puppeteer from 'puppeteer-core';
++import { rhCli } from '../src/run-here.mjs';
 +
-+process.env.CB_HOME = mkdtempSync(path.join(tmpdir(), 'cb-reop-home-'));
-+process.env.CB_SESSION_TRANSPORT = '0';
-+const { startServer } = await import('../src/server.mjs');
-+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-+const PORT = 29860 + Math.floor(Math.random() * 15);
++const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
++process.exit(await rhCli(process.argv.slice(2), { project: root }));
++
+=== change src/agent/sandbox-cmd.mjs
+base c67d5cbb465be37117ecbb23
+new 8ca5d354c4bd0891408db42a
+@@ 874 -1 +1
+-    try { if (!sbpRemoteCommit({ source, creds, tag })) { log("sandbox: there is no beta image yet - the production one is used"); tag = 'sandbox-production'; } } catch { /* said below, at the real ask */ }
++    try { if (!(await sbpRemoteCommit({ source, creds, tag, timeoutMs: Number(env.CB_SANDBOX_CHECK_MS) || undefined }))) { log("sandbox: there is no beta image yet - the production one is used"); tag = 'sandbox-production'; } } catch { /* said below, at the real ask */ }
+@@ 889 -1 +1
+-    try { remote = sbpRemoteCommit({ source, creds, tag }); }
++    try { remote = await sbpRemoteCommit({ source, creds, tag, timeoutMs: Number(env.CB_SANDBOX_CHECK_MS) || undefined }); }
+@@ 898 -0 +8
++      } else if (!sbuTokenRefused(source, e.message) && sbcHomeReady(tree)) {
++        // GITLAB COULD NOT BE REACHED, AND THE CONTAINER IS INSTALLED (the developer, 2026-12-15, GitLab down on
++        // production: "git failing shouldn't stop code boss from working"): the image already here starts, as --no-pull
++        // would - a newer one is looked for at the next start
++        const cur = sbpCurrent({ gitDir, tree });
++        log(`sandbox: GitLab could not be asked for a newer image (${e.message}) - starting the image already here${cur && cur.build ? ` (build ${cur.build})` : ''}`);
++        if (running) { show(running.url, 'the manager is already running'); return finish({ code: 0, url: running.url, started: false }); }
++        return finish(await start());
+=== change src/agent/sandbox-pull.mjs
+base 3a7d5c494857985ae421b320
+new cec10ce9e30887cc60622856
+@@ 241 -1 +1
+-export function sbpRemoteCommit({ source, creds = {}, tag = SBP_DEFAULT_TAG } = {}) {
++export async function sbpRemoteCommit({ source, creds = {}, tag = SBP_DEFAULT_TAG, timeoutMs = Number(process.env.CB_SANDBOX_CHECK_MS) || 30000 } = {}) {
+@@ 243 -1 +19
+-  const r = spawnSync('git', ['ls-remote', sbpRemote(source), `refs/tags/${tag}`], { encoding: 'utf8', windowsHide: true, env: sbpAuthEnv(source, creds) });
++  // BOUNDED (2026-12-15, GitLab down on production): with no limit, a GitLab that did not answer held every start of the
++  // container. Not spawnSync: its time limit ends git but not the git-remote-https under it, which holds the output open
++  const env = sbpAuthEnv(source, creds);
++  const r = await new Promise((resolve) => {
++    let out = '', err = '', done = false;
++    const end = (v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
++    let child;
++    try { child = spawn('git', ['ls-remote', sbpRemote(source), `refs/tags/${tag}`], { windowsHide: true, env, stdio: ['ignore', 'pipe', 'pipe'] }); }
++    catch (e) { return resolve({ status: null, stdout: '', stderr: e.message }); }
++    const timer = setTimeout(() => {
++      try { if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 10000 }); else child.kill(); } catch { /* gone */ }
++      end({ status: null, timedOut: true, stdout: out, stderr: err });
++    }, timeoutMs);
++    child.stdout.on('data', (d) => { out += d; });
++    child.stderr.on('data', (d) => { err += d; });
++    child.on('error', (e) => end({ status: null, stdout: out, stderr: e.message }));
++    child.on('close', (code) => end({ status: code, stdout: out, stderr: err }));
++  });
++  if (r.timedOut) throw new Error(`the repository could not be reached: no answer within ${Math.round(timeoutMs / 1000)} s`);
+=== change src/devenv.mjs
+base 7403876747d4ae7df5a7dd83
+new eef4ef8a377cf3df876f6ca0
+@@ 127 -1 +1
+-function devenvPutFile(from, target) {
++export function devenvPutFile(from, target) {
+=== change src/release-channels.mjs
+base 54aae6f955b654d9ab565302
+new d390c83d31bc2db36a5c0608
+@@ 44 -1 +4
+-  const r = rcGit(cwd, ['ls-remote', '--tags', setupAuthedRemote(updateSource, creds)]);
++  // (bounded: the release window asks this as its page loads, and a GitLab that does not answer held the page - 2026-12-15)
++  const askMs = Number(process.env.CB_GITLAB_ASK_MS) || 20000;
++  const r = spawnSync('git', ['ls-remote', '--tags', setupAuthedRemote(updateSource, creds)], { cwd, encoding: 'utf8', windowsHide: true, timeout: askMs, maxBuffer: 256 * 1048576, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
++  if (r.error && r.error.code === 'ETIMEDOUT') return { ok: false, problem: `GitLab did not answer within ${Math.round(askMs / 1000)} s.` };
+=== change src/release-run.mjs
+base af4e54a02018d4de9692dd2f
+new c71cb9ab3a78f551ef8b5fdb
+@@ 220 -1 +4
+-  const ls = rrGit(checkout, ['ls-remote', remote, `refs/heads/${REL_PLUGINS_BRANCH}`]);
++  // (bounded: the release window asks this as its page loads, and a GitLab that does not answer held the page - 2026-12-15)
++  const askMs = Number(process.env.CB_GITLAB_ASK_MS) || 20000;
++  const ls = spawnSync('git', ['ls-remote', remote, `refs/heads/${REL_PLUGINS_BRANCH}`], { cwd: checkout, encoding: 'utf8', windowsHide: true, timeout: askMs, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
++  if (ls.error && ls.error.code === 'ETIMEDOUT') return { ok: false, problem: `GitLab did not answer within ${Math.round(askMs / 1000)} s (asked for its ${REL_PLUGINS_BRANCH} branch)` };
+=== change src/release-ui.mjs
+base 4b1194529a9b457183c8b405
+new 68cb3deb6100b6e73ed7b538
+@@ 294 -1 +1
+-    if (!bpCache.r || Date.now() - bpCache.at > 60000) bpCache = { at: Date.now(), r: rrBranchPlugins({ checkout, sourceRepo: String(cfg.sourceRepo || '').trim() || cfg.updateSource, creds, out: path.join(relHome(), 'release-plugins-view') }) };
++    if (!bpCache.r || Date.now() - bpCache.at > (bpCache.r.ok === false ? 300000 : 60000)) bpCache = { at: Date.now(), r: rrBranchPlugins({ checkout, sourceRepo: String(cfg.sourceRepo || '').trim() || cfg.updateSource, creds, out: path.join(relHome(), 'release-plugins-view') }) };
+@@ 305 -1 +1
+-    if (!listCache.list || Date.now() - listCache.at > 60000) listCache = { at: Date.now(), list: cfg.updateSource ? relChannelList({ updateSource: cfg.updateSource, creds }) : { ok: false, problem: 'The repository is not set.' } };
++    if (!listCache.list || Date.now() - listCache.at > (listCache.list.ok === false ? 300000 : 60000)) listCache = { at: Date.now(), list: cfg.updateSource ? relChannelList({ updateSource: cfg.updateSource, creds }) : { ok: false, problem: 'The repository is not set.' } };
+@@ 462 -0 +9
++        // WITHOUT GITLAB (2026-12-15): this folder built and run in the container - scripts/run-in-container.mjs, the
++        // folder's own, so a chunk brings it; --rollback puts back what its last run replaced
++        if (co && u.pathname === '/api/run-here' && req.method === 'POST') {
++          if (job.running) return json(409, { ok: false, error: 'something is running - it finishes first' });
++          const script = path.join(checkout, 'scripts', 'run-in-container.mjs');
++          if (!existsSync(script)) return json(400, { ok: false, error: `this folder has no scripts\\run-in-container.mjs` });
++          release({ channel: '', push: false, what: b.back ? 'back' : 'here', args: [script, ...(b.back ? ['--rollback'] : ['--project', checkout]), ...(b.force ? ['--force'] : [])] });
++          return json(200, view());
++        }
+@@ 536 -0 +2
++<div id="hereSec" style="display:none;margin:10px 0;padding:8px 10px;border:1px solid var(--border);border-radius:6px"><div class="row"><b>GitLab down?</b><button id="runHere">Run this folder in the container now</button><button id="runBack">Put back the build before</button><label class="chk"><input type="checkbox" id="hereForce"> even if code_boss is busy</label></div>
++<div class="sub" style="margin-top:6px">Needs no GitLab. This folder as it is - chunks not committed yet too - is built and put in the container, and code_boss in the container restarts on it (not while it is in the middle of something, unless ticked). The next image from GitLab replaces it.</div><div id="hereSays" style="margin-top:6px"></div><pre id="hereLog" style="display:none"></pre></div>
+@@ 686 -0 +4
++  const here=co&&(j.what==='here'||j.what==='back');
++  $('hereSec').style.display=co&&!im?'':'none';$('runHere').disabled=$('runBack').disabled=j.running;
++  if(here){$('hereLog').style.display='';const e=$('hereLog'),atEnd=e.scrollTop+e.clientHeight>=e.scrollHeight-4;e.textContent=j.lines.join('\n');if(atEnd)e.scrollTop=e.scrollHeight;
++    put('hereSays',j.running?SP+(j.what==='here'?'Building this folder and putting it in the container...':'Putting back the build before...'):j.code==null?'':j.code===0?'<span class="okc">'+(j.what==='here'?'Done: the container runs this folder&#39;s build.':'Done: the build before is back.')+'</span>':'<span class="err">It stopped (exit '+esc(j.code)+') - what it said is below.</span>');return;}
+@@ 765 -0 +4
++function runHere(back,btn){
++  if(back&&!confirm('Put back the build the container had before the last run?'))return;
++  return busy(btn,'hereSays',back?'Starting...':'Starting the build...',async()=>{const r=await api('/api/run-here',{back,force:$('hereForce').checked});if(r.ok===false){$('hereSays').innerHTML='<span class="err">'+esc(r.error)+'</span>';return;}fill(r);});}
++$('runHere').onclick=()=>runHere(false,$('runHere'));$('runBack').onclick=()=>runHere(true,$('runBack'));
+=== add src/run-here.mjs
+new b028488e6fb1aa931e1fd2c3
++// run-here.mjs - RUN THIS FOLDER'S CODE_BOSS WITHOUT GITLAB (the developer, 2026-12-15: "we need a change so I can run
++// a new version locally when gitlab is down" ... "it need to run in prod, not on this box. what about a 1 time command
++// and we put in the setup window the option of doing it w/o git").
++//
++// A release needs GitLab twice: the branch is pushed before anything is built, and the container gets the new version
++// by pulling its image from GitLab. This needs it not at all. From the project folder the chunks fill (or any checkout):
++//   1. the folder AS IT IS - chunk files not committed yet included - is copied to a build folder of its own and built
++//      there (the folder itself is not touched: a build moves scripts/build-number.txt, and the next chunk would then
++//      refuse the folder);
++//   2. the build is checked (node --check), then put in the container's tools\app\code-boss.mjs, the copy it had kept;
++//   3. code_boss in the container is restarted through the container manager, as "Deploy to Container" does - not an
++//      instance in the middle of something, unless force.
++// --rollback puts the copy kept by the last run back. The next image pulled from GitLab replaces all of it, as usual.
++//
++// Run by scripts/run-in-container.mjs (the one command) and by the release window's "without GitLab" button. Not in a
++// bundle: it runs from the folder's own source, so a chunk brings it.
++import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSync } from 'node:fs';
++import { spawnSync } from 'node:child_process';
++import { homedir } from 'node:os';
++import path from 'node:path';
++import { devenvPutFile, devenvBuildOf, devenvManagerState, devenvRestart } from './devenv.mjs';
++import { ssReadRecord } from './setup-sync.mjs';
++import { SBC_DEFAULT_TREE } from './agent/sandbox-cmd.mjs';
++
++const rhTail = (s, n = 1500) => { const t = String(s || '').trim(); return t.length > n ? '...' + t.slice(-n) : t; };
++const rhSamePath = (a, b) => !!a && !!b && path.resolve(String(a)).toLowerCase() === path.resolve(String(b)).toLowerCase();
++const rhReadJson = (f) => { try { const j = JSON.parse(readFileSync(f, 'utf8')); return j && typeof j === 'object' ? j : {}; } catch { return {}; } };
++
++export function rhHome(env = process.env) { return env.CB_HOME || homedir(); }
++export function rhDir(env = process.env) { return path.join(rhHome(env), '.code_boss', 'run-here'); }
++
++/** The folder's files: the chunk record's (the project folder), else what git lists - tracked and new, not ignored. */
++export function rhFiles(project) {
++  const rec = ssReadRecord(project);
++  if (rec) return { files: Object.keys(rec.files), from: 'record' };
++  const r = spawnSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], { cwd: project, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1048576 });
++  if (r.status !== 0) throw new Error(`${project} is neither a project folder the setup window keeps (no .cb-sync.json) nor a git checkout`);
++  return { files: String(r.stdout || '').split('\0').filter((f) => f && existsSync(path.join(project, f))), from: 'git' };
++}
++
++/** Copy the folder to `buildDir` and build it there, with the folder's own build number. { built, build } */
++export function rhBuild(project, buildDir, { log = () => {}, env = process.env } = {}) {
++  if (!existsSync(path.join(project, 'scripts', 'build.mjs'))) throw new Error(`there is no code_boss source in ${project} (no scripts\\build.mjs)`);
++  const { files, from } = rhFiles(project);
++  rmSync(buildDir, { recursive: true, force: true });
++  for (const f of files) {
++    const to = path.join(buildDir, ...f.split('/'));
++    mkdirSync(path.dirname(to), { recursive: true });
++    copyFileSync(path.join(project, ...f.split('/')), to);
++  }
++  // (the record goes too: the build names its source by it)
++  if (from === 'record') copyFileSync(path.join(project, '.cb-sync.json'), path.join(buildDir, '.cb-sync.json'));
++  // a plain build counts the number up; set one back, the build carries the folder's own number (as ssBuild)
++  const nf = path.join(buildDir, 'scripts', 'build-number.txt');
++  const build = parseInt(readFileSync(nf, 'utf8'), 10);
++  if (!(build > 0)) throw new Error(`scripts\\build-number.txt in ${project} has no build number`);
++  writeFileSync(nf, `${build - 1}\n`);
++  log(`building build ${build} from ${project} (${files.length} files) in ${buildDir} ...`);
++  const r = spawnSync(process.execPath, ['scripts/build.mjs'], { cwd: buildDir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1048576, env: { ...env, CB_IN_CONTAINER: '' } });
++  const built = path.join(buildDir, 'dist', 'code-boss.mjs');
++  if (r.status !== 0 || !existsSync(built)) throw new Error(`the build failed (exit ${r.status}) - nothing was changed:\n${rhTail(r.stderr || r.stdout)}`);
++  const chk = spawnSync(process.execPath, ['--check', built], { encoding: 'utf8', windowsHide: true });
++  if (chk.status !== 0) throw new Error(`the build does not parse - nothing was changed:\n${rhTail(chk.stderr || chk.stdout)}`);
++  return { built, build: devenvBuildOf(built) || String(build) };
++}
++
++/** The agent folder: named, else the running manager's, else the one the container's start remembered, else D:\agent. */
++export function rhTree({ tree = '', env = process.env } = {}) {
++  if (tree) return path.resolve(tree);
++  const st = devenvManagerState();
++  if (st && st.tree) return path.resolve(st.tree);
++  const saved = rhReadJson(path.join(rhHome(env), '.code_boss', 'sandbox.json')).tree;
++  return path.resolve(env.CB_SANDBOX_TREE || saved || SBC_DEFAULT_TREE);
++}
++
++/**
++ * Build the folder and run it in the container. The file it replaces is kept (<run-here>\kept\) so --rollback can put
++ * it back. restart: through the container manager when it is running.
++ */
++export async function rhRunHere({ project, tree = '', restart = true, force = false, log = () => {}, env = process.env } = {}) {
++  const dir = rhDir(env);
++  const t = rhTree({ tree, env });
++  const appFile = path.join(t, 'tools', 'app', 'code-boss.mjs');
++  if (!existsSync(path.dirname(appFile))) throw new Error(`the container's app folder is not there (${path.dirname(appFile)}) - is ${t} your agent folder? Name it with --tree.`);
++  const { built, build } = rhBuild(path.resolve(project), path.join(dir, 'build'), { log, env });
++  const kept = path.join(dir, 'kept');
++  mkdirSync(kept, { recursive: true });
++  const record = { at: new Date().toISOString(), build, project: path.resolve(project), files: [] };
++  for (const [what, target] of [['the container', appFile]]) {
++    let keep = '';
++    if (existsSync(target)) {
++      keep = path.join(kept, `${record.files.length}-${devenvBuildOf(target) || 'unknown'}-${path.basename(target)}`);
++      copyFileSync(target, keep);
++    }
++    devenvPutFile(built, target);
++    record.files.push({ target, kept: keep, was: keep ? devenvBuildOf(keep) : null });
++    log(`build ${build} is in ${what} (${target})${keep ? `; build ${devenvBuildOf(keep) || '?'} it had is kept` : ''}`);
++  }
++  writeFileSync(path.join(dir, 'last.json'), JSON.stringify(record, null, 2) + '\n');
++  return { build, tree: t, files: record.files, restarted: await rhRestart({ restart, force, log }) };
++}
++
++/** Put back what the last run replaced. */
++export async function rhRollback({ restart = true, force = false, log = () => {}, env = process.env } = {}) {
++  const dir = rhDir(env), last = rhReadJson(path.join(dir, 'last.json'));
++  if (!Array.isArray(last.files) || !last.files.length) throw new Error(`there is nothing to put back (no ${path.join(dir, 'last.json')})`);
++  for (const f of last.files) {
++    if (!f.kept || !existsSync(f.kept)) { log(`${f.target} had nothing before build ${last.build} - left as it is`); continue; }
++    devenvPutFile(f.kept, f.target);
++    log(`build ${f.was || '?'} is back in ${f.target}`);
++  }
++  writeFileSync(path.join(dir, 'last.json'), JSON.stringify({ ...last, files: [], rolledBackAt: new Date().toISOString() }, null, 2) + '\n');
++  return { restarted: await rhRestart({ restart, force, log }) };
++}
++
++async function rhRestart({ restart, force, log }) {
++  if (!restart) { log('not restarted: code_boss in the container runs the new build from its next start'); return null; }
++  if (!devenvManagerState()) {
++    log('the container manager is not running: start it from the Desktop shortcut "Code Boss" - code_boss starts on this build');
++    return null;
++  }
++  return devenvRestart({ force, log });
++}
++
++/** `node scripts/run-in-container.mjs [--rollback] [--tree <agent folder>] [--force] [--no-restart] [--project <dir>]` */
++export async function rhCli(argv, { project: dflt, log = (m) => console.log(m) } = {}) {
++  const has = (f) => argv.includes(f);
++  const val = (f) => { const i = argv.indexOf(f); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : ''; };
++  const known = new Set(['--rollback', '--force', '--no-restart', '--tree', '--project']);
++  const bad = argv.filter((a, i) => a.startsWith('--') ? !known.has(a) : !['--tree', '--project'].includes(argv[i - 1]));
++  if (bad.length) { log(`not understood: ${bad.join(' ')} - nothing was done. Switches: --rollback --tree <agent folder> --force --no-restart --project <folder>`); return 2; }
++  try {
++    const o = { restart: !has('--no-restart'), force: has('--force'), log };
++    if (has('--rollback')) await rhRollback(o);
++    else await rhRunHere({ ...o, project: val('--project') || dflt, tree: val('--tree') });
++    log('done.');
++    return 0;
++  } catch (e) { log('FAILED: ' + (e?.message || e)); return 1; }
++}
++
+=== add test/test-run-here.mjs
+new 6ae72e8bd0369e35050520de
++/**
++ * RUN THIS FOLDER IN THE CONTAINER, WITHOUT GITLAB (src/run-here.mjs, scripts/run-in-container.mjs; the developer,
++ * 2026-12-15: GitLab down on production). A project folder the setup window keeps (a chunk record, a chunk file not
++ * committed), a stand-in build, a stand-in agent folder and a stand-in container manager:
++ *   [1] the folder's files: the record's (a file not in it is not built); a git checkout's when there is no record
++ *   [2] the build: in a folder of its own, with the folder's own number - the folder's build-number.txt untouched
++ *   [3] no manager running: the build is in the container, the old one kept, and it says how to start it
++ *   [4] a manager running: code_boss is restarted on it - not while busy, unless forced
++ *   [5] --rollback: the build before is back; a second one has nothing to put back
++ *   [6] a build that fails, or does not parse: nothing in the container changes
++ *   [7] the command line: an unknown switch does nothing
++ *   [8] GitLab not answering: the image check gives up at its limit, and says so (src/agent/sandbox-pull.mjs)
++ *   [9] the release window's button: /api/run-here runs the folder's own script, and --rollback
++ * Run: node test/test-run-here.mjs
++ */
++import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
++import { existsSync, readFileSync, writeFileSync } from 'node:fs';
++import { spawnSync } from 'node:child_process';
++import { tmpdir } from 'node:os';
++import http from 'node:http';
++import path from 'node:path';
++
++const root = await mkdtemp(path.join(tmpdir(), 'cb-runhere-'));
++// (everything this test writes under its own home and profile: the manager's state file is read from the profile)
++process.env.CB_HOME = path.join(root, 'home');
++process.env.USERPROFILE = path.join(root, 'profile');
++await mkdir(path.join(process.env.CB_HOME, '.code_boss'), { recursive: true });
++await mkdir(path.join(process.env.USERPROFILE, '.code_boss'), { recursive: true });
++const { rhFiles, rhBuild, rhRunHere, rhRollback, rhCli, rhDir } = await import('../src/run-here.mjs');
++const { sbpRemoteCommit } = await import('../src/agent/sandbox-pull.mjs');
++
 +let pass = 0, fail = 0;
 +const ok = (c, l) => { if (c) { pass++; console.log('  ok', l); } else { fail++; console.log('  FAIL', l); } };
-+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-+const chrome = ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', (process.env.LOCALAPPDATA || '') + '\\Google\\Chrome\\Application\\chrome.exe'].find((p) => { try { return p && existsSync(p); } catch { return false; } });
++const mk = async (f, t) => { await mkdir(path.dirname(f), { recursive: true }); await writeFile(f, t); };
++const buildOf = (f) => { try { return (/const BUILD_VERSION = '(\d+)'/.exec(readFileSync(f, 'utf8')) || [])[1] || null; } catch { return null; } };
 +
-+const plan = (show) => `Here it is.\n<remote-workspace><js>return await done({ kind: "plan", show: ${JSON.stringify(show)}, brief: "the plan", checked: "none", choices: "none", different: "none" });</js></remote-workspace>`;
-+const replies = [
-+  plan('Plan: The cache fix\n\nStart the cache at 8 items. Certify it and I will build it.'),
-+  'That is valid: the disk store is not covered. I will add it to the plan.\n<reopened/>\n<no-hand-over/>',
-+  plan('Plan: The cache fix\n\nStart the cache at 8 items, in memory and on disk. Certify it and I will build it.'),
-+  'Going ahead. <hand-over/>',
-+];
-+const asked = [];
-+const DIAGRAM = '```mermaid\nflowchart LR\n  A[Parse the file] --> B[Build the table]\n  B --> C[Check the rows]\n  C --> D[Write the report]\n```';
-+const adapter = {
-+  async *completeStream(req) {
-+    const all = JSON.stringify(req.messages || []);
-+    const nonce = ([...all.matchAll(/--- you ([a-z0-9]{3,8}) ---/g)].pop() || [])[1] || 'x';
-+    if (all.includes('YOU ARE THE SIDE AGENT')) { yield { choices: [{ delta: { content: `How it runs:\n\n${DIAGRAM}\n\nThat is all of it.` } }] }; return; }
-+    if (all.includes('exactly this shape (JSON after \\"REVIEW: \\")')) { yield { choices: [{ delta: { content: `Nothing to fix.\nREVIEW: {"verdict":"pass","findings":[],"notLooping":"","headsUp":""}\n/--- you ${nonce} ---` } }] }; return; }
-+    if (!all.includes('remote-workspace')) { yield { choices: [{ delta: { content: 'ok' } }] }; return; }
-+    asked.push(all);
-+    yield { choices: [{ delta: { content: replies.shift() || 'ok <hand-over/>' } }] };
-+  },
-+  async complete() { return { choices: [{ message: { content: 'ok' } }] }; },
-+  async listModels() { return [{ id: 'm' }]; },
-+};
++// A STAND-IN BUILD: counts the number up as the real one does, writes dist/code-boss.mjs with it and what it was given
++const BUILD_MJS = `import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
++const n = parseInt(readFileSync('scripts/build-number.txt', 'utf8'), 10) + 1;
++writeFileSync('scripts/build-number.txt', n + '\\n');
++if (readFileSync('src/app.mjs', 'utf8').includes('FAIL-BUILD')) { console.error('stand-in build: told to fail'); process.exit(3); }
++mkdirSync('dist', { recursive: true });
++const broken = readFileSync('src/app.mjs', 'utf8').includes('BROKEN') ? 'const (' : '';
++writeFileSync('dist/code-boss.mjs', "const BUILD_VERSION = '" + n + "';\\n" + readFileSync('src/app.mjs', 'utf8').split('\\n').map((l) => '// ' + l).join('\\n') + '\\n' + broken + '\\n');
++`;
++const PROJ = path.join(root, 'project');
++await mk(path.join(PROJ, 'scripts', 'build.mjs'), BUILD_MJS);
++await mk(path.join(PROJ, 'scripts', 'build-number.txt'), '3022\n');
++await mk(path.join(PROJ, 'src', 'app.mjs'), 'chunk 57 is here\n');
++await mk(path.join(PROJ, 'notes', 'stray.txt'), 'not in the record\n');
++await writeFile(path.join(PROJ, '.cb-sync.json'), JSON.stringify({ chunk: 57, files: { 'scripts/build.mjs': 'x', 'scripts/build-number.txt': 'x', 'src/app.mjs': 'x' } }));
++const TREE = path.join(root, 'agent'), APP = path.join(TREE, 'tools', 'app', 'code-boss.mjs');
++await mk(APP, "const BUILD_VERSION = '3019';\n// the image's own\n");
 +
-+async function main() {
-+  if (!chrome) { console.log('SKIP - Chrome not found'); process.exit(0); }
-+  const proj = await mkdtemp(path.join(tmpdir(), 'cb-reop-proj-'));
-+  await writeFile(path.join(proj, 'README.md'), 'hi\n');
-+  // (the diagram renderer, put in the page as the build does)
-+  const mermaid = (await readFile(path.join(ROOT, 'src', 'mermaid-lite.mjs'), 'utf8')).replace(/^import\s+[^;]+;[ \t]*\r?\n?/gm, '').replace(/^export\s+(async\s+function|function|class|const|let|var)\b/gm, '$1').replace(/^export\s+\{[^}]*\};?\s*$/gm, '');
-+  const html = (await readFile(path.join(ROOT, 'src', 'ui.html'), 'utf8')).replace('</head>', () => '<script>window.SERVER_CONFIG=' + JSON.stringify({ defaultModel: 'm', baseURL: '(mock)' }) + ';</script><script>' + mermaid + '</script></head>');
-+  const { server } = await startServer({ html, baseURL: '(mock)', apiKey: 'k', gitlabCreds: { user: 't', token: 't' }, defaultModel: 'm', port: PORT, adapter, modelsList: [{ id: 'm' }], initialProject: proj });
-+  const browser = await puppeteer.launch({ executablePath: chrome, headless: 'new', args: ['--no-sandbox'] });
-+  const until = async (fn, ms = 30000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = await fn().catch(() => null); if (v) return v; await sleep(120); } return null; };
-+  try {
-+    const page = await browser.newPage();
-+    await page.setViewport({ width: 1400, height: 950 });
-+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
-+    const load = async () => { await page.goto(`http://127.0.0.1:${PORT}/`); await page.waitForSelector('#chat:not(.hidden)', { timeout: 20000 }); await sleep(500); };
-+    await load();
-+    const say = async (t) => { await page.type('#input', t); await page.keyboard.press('Enter'); };
-+    const view = () => page.evaluate(() => ({
-+      cards: document.querySelectorAll('#log .plan-v').length,
-+      certify: document.querySelectorAll('#log [data-cfb-certify]').length,
-+      row: document.querySelector('#log > .todo-list .tl-certify .tl-text')?.textContent || '',
-+      idle: !!(window.__sessionRef && window.__sessionRef.status !== 'running'), text: document.getElementById('log').innerText,
-+    }));
++try {
++  console.log('\n[1] the files');
++  const f1 = rhFiles(PROJ);
++  ok(f1.from === 'record' && f1.files.length === 3 && !f1.files.includes('notes/stray.txt'), `the record's files (${f1.from}: ${f1.files.join(', ')})`);
++  const G = path.join(root, 'checkout');
++  await mk(path.join(G, 'a.txt'), 'a\n'); await mk(path.join(G, 'new.txt'), 'n\n'); await mk(path.join(G, 'ignored.log'), 'i\n'); await mk(path.join(G, '.gitignore'), '*.log\n');
++  spawnSync('git', ['init', '-q'], { cwd: G }); spawnSync('git', ['add', 'a.txt', '.gitignore'], { cwd: G }); spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x'], { cwd: G });
++  const f2 = rhFiles(G);
++  ok(f2.from === 'git' && f2.files.includes('a.txt') && f2.files.includes('new.txt') && !f2.files.includes('ignored.log'), `a checkout: tracked and new, not ignored (${f2.files.join(', ')})`);
 +
-+    console.log('\n[1] a plan handed over');
-+    await say('plan the cache fix');
-+    await until(() => page.$('#log [data-cfb-certify]'));
-+    let v = await view();
-+    ok(v.cards === 1 && v.certify >= 1 && v.row, `its card, and Certify (${v.certify} button(s); the checklist: ${v.row})`);
++  console.log('\n[2] the build');
++  const b = rhBuild(PROJ, path.join(root, 'b1'));
++  ok(b.build === '3022' && buildOf(b.built) === '3022', `the folder's own number (${b.build})`);
++  ok(readFileSync(path.join(PROJ, 'scripts', 'build-number.txt'), 'utf8') === '3022\n' && !existsSync(path.join(PROJ, 'dist')), 'the folder itself is untouched (no number moved, no dist)');
++  ok(readFileSync(b.built, 'utf8').includes('chunk 57 is here') && existsSync(path.join(root, 'b1', '.cb-sync.json')) && !existsSync(path.join(root, 'b1', 'notes')), 'built from the record\'s files, the record beside them');
 +
-+    console.log('\n[2] their feedback, taken up');
-+    await say('a check found this: the disk store is not covered by the plan');
-+    await until(async () => (await view()).text.includes('I will add it to the plan') && (await view()).idle);
-+    await sleep(400);
-+    ok(/A CERTIFICATION YOU ASKED FOR IS STILL WAITING/.test(asked[1] || '') && /put <reopened\/> in that reply/.test(asked[1] || ''), 'the agent was told what feedback does to the work');
-+    v = await view();
-+    ok(v.certify === 0 && !v.row, `nothing to certify any more, on the card or the checklist (${v.certify}, "${v.row}")`);
-+    ok(!/reopened/.test(v.text), 'the tag is not shown');
-+    // (the bookkeeper's own "the developer certifies ..." todo says the same thing: not shown while the work is open)
-+    const todos = await page.evaluate(() => { const s = window.__sessionRef, was = s.todoList; s.todoList = { show: true, items: [{ id: 1, text: 'add the disk store to the plan', state: 'planned' }, { id: 2, text: 'the developer certifies the plan', state: 'waiting', waits: 'the developer' }] }; renderTodoList(); const r = [...document.querySelectorAll('#log > .todo-list .tl-row')].map((e) => e.textContent); s.todoList = was; renderTodoList(); return r; });
-+    ok(todos.length === 1 && /disk store/.test(todos[0]), `the checklist shows the work, not the certifying (${JSON.stringify(todos)})`);
++  console.log('\n[3] no manager running');
++  const L3 = [];
++  const r3 = await rhRunHere({ project: PROJ, tree: TREE, log: (m) => L3.push(m) });
++  ok(buildOf(APP) === '3022' && r3.build === '3022' && r3.restarted === null, `build 3022 is in the container (${buildOf(APP)})`);
++  const last = JSON.parse(readFileSync(path.join(rhDir(), 'last.json'), 'utf8'));
++  ok(last.files.length === 1 && last.files[0].was === '3019' && buildOf(last.files[0].kept) === '3019', `the one it had is kept (${last.files[0].kept})`);
++  ok(L3.some((l) => /build 3022 is in the container .*build 3019 it had is kept/.test(l)) && L3.some((l) => /manager is not running: start it from the Desktop shortcut "Code Boss"/.test(l)), `said: ${L3.slice(-2).join(' | ')}`);
 +
-+    console.log('\n[4] a reload');
-+    await load();
-+    v = await view();
-+    ok(v.cards === 1 && v.certify === 0 && !v.row, `the same after a reload (${v.certify}, "${v.row}")`);
++  console.log('\n[4] a manager running');
++  let appState = 'running', status = 'idle';
++  const calls = [];
++  const mgr = http.createServer((req, res) => {
++    const u = new URL(req.url, 'http://x');
++    const j = (v) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
++    if (u.pathname === '/app/api/state') return j({ status });
++    if (req.headers['x-cb-token'] !== 'tok') { res.writeHead(403); return res.end('{}'); }
++    calls.push(req.method + ' ' + u.pathname + u.search);
++    if (u.pathname === '/api/container') return j({ container: { state: 'running' }, app: { instances: [{ id: 1, state: appState, url: `http://127.0.0.1:${mgr.address().port}/app/` }] } });
++    if (u.pathname === '/api/app/stop') { appState = 'stopped'; return j({ ok: true }); }
++    if (u.pathname === '/api/app/start') { appState = 'running'; return j({ ok: true }); }
++    res.writeHead(404); res.end('{}');
++  });
++  await new Promise((r) => mgr.listen(0, '127.0.0.1', r));
++  writeFileSync(path.join(process.env.USERPROFILE, '.code_boss', 'sandbox-manager.json'), JSON.stringify({ port: mgr.address().port, token: 'tok', pid: process.pid, tree: TREE }));
++  await writeFile(path.join(PROJ, 'src', 'app.mjs'), 'a second change\n');
++  status = 'running';
++  let busyErr = '';
++  try { await rhRunHere({ project: PROJ, log: () => {} }); } catch (e) { busyErr = e.message; }
++  ok(/busy - 1 \(running\)/.test(busyErr) && !calls.some((c) => /stop/.test(c)), `busy: not restarted (${busyErr.slice(0, 90)})`);
++  ok(readFileSync(APP, 'utf8').includes('a second change'), '(the build is in place all the same - it runs from the next start)');
++  calls.length = 0;
++  const r4 = await rhRunHere({ project: PROJ, force: true, log: () => {} });
++  ok(r4.tree === path.resolve(TREE) && r4.restarted && r4.restarted.restarted.join() === '1' && calls.includes('POST /api/app/stop?id=1') && calls.includes('POST /api/app/start?id=1'), `forced: stopped and started again, the agent folder the manager's (${calls.filter((c) => c.startsWith('POST')).join(', ')})`);
++  status = 'idle'; calls.length = 0;
++  const r4b = await rhRunHere({ project: PROJ, log: () => {} });
++  ok(r4b.restarted && calls.includes('POST /api/app/start?id=1'), 'idle: restarted without being forced');
 +
-+    console.log('\n[3] handed over anew');
-+    await say('go on');
-+    await until(async () => (await view()).cards === 2 && (await view()).certify);
-+    ok(/THE WORK YOU ASKED THEM TO CERTIFY IS OPEN AGAIN/.test(asked[2] || '') && !/IS STILL WAITING on the developer/.test((asked[2] || '').split('THE WORK YOU ASKED').pop()), 'the agent was told it is open again');
-+    v = await view();
-+    ok(v.cards === 2 && v.certify >= 1 && v.row, `Certify is back (${v.certify} button(s); ${v.row})`);
-+    await page.evaluate(() => [...document.querySelectorAll('#log [data-cfb-certify]')].pop().click());
-+    await until(async () => (await view()).text.includes('Going ahead'));
-+    v = await view();
-+    ok(v.certify === 0 && !v.row, 'certified: gone');
++  console.log('\n[5] --rollback');
++  const before = JSON.parse(readFileSync(path.join(rhDir(), 'last.json'), 'utf8')).files[0].kept;
++  const keptText = readFileSync(before, 'utf8');
++  calls.length = 0;
++  await rhRollback({ log: () => {} });
++  ok(readFileSync(APP, 'utf8') === keptText && calls.includes('POST /api/app/start?id=1'), 'the build before is back, and code_boss restarted on it');
++  let again = '';
++  try { await rhRollback({ log: () => {} }); } catch (e) { again = e.message; }
++  ok(/nothing to put back/.test(again), `a second rollback: ${again.slice(0, 60)}`);
++  mgr.close(); mgr.closeAllConnections?.();
++  await rm(path.join(process.env.USERPROFILE, '.code_boss', 'sandbox-manager.json'), { force: true });
 +
-+    console.log('\n[5] a diagram in the side chat');
-+    await page.evaluate(() => document.getElementById('tabbtn-side').click());
-+    let frame = null;
-+    await until(async () => { frame = page.frames().find((f) => /chat=side/.test(f.url())); return !!frame; });
-+    await frame.waitForSelector('#chat:not(.hidden)', { timeout: 20000 });
-+    await frame.type('#input', 'draw how it runs'); await frame.evaluate(() => document.getElementById('input').focus()); await page.keyboard.press('Enter');
-+    await until(() => frame.$('#log .mm-thumb[data-mm-id] svg'));
-+    await sleep(400);
-+    await (await frame.$('#log .mm-thumb[data-mm-id]')).click();
-+    await sleep(400);
-+    const at = () => page.evaluate(() => { const e = document.getElementById('mmViewer'), r = e.getBoundingClientRect(), g = document.querySelector('#mmViewerPan svg')?.getBoundingClientRect(); const top = document.elementFromPoint(innerWidth - 300, innerHeight / 2); return { open: e.classList.contains('show'), whole: r.width === innerWidth && r.height === innerHeight, nodes: document.querySelectorAll('#mmViewerPan .mm-node').length, seen: !!g && g.left >= 0 && g.right <= innerWidth && g.width > 0, onTop: !!top && e.contains(top), inFrame: document.activeElement?.id === 'sideFrame' }; });
-+    let a = await at();
-+    ok(a.open && a.whole && a.onTop && a.nodes === 4 && a.seen, `over the whole window, all of it in view (${JSON.stringify(a)})`);
-+    ok(await frame.evaluate(() => !document.getElementById('mmViewer').classList.contains('show')), 'and not in the panel');
-+    if (process.env.CB_REOP_SHOT) await page.screenshot({ path: process.env.CB_REOP_SHOT });
-+    await page.keyboard.press('Escape');
-+    await sleep(250);
-+    a = await at();
-+    ok(!a.open && a.inFrame, `Esc closes it, and the side chat has the keyboard again (${JSON.stringify(a)})`);
-+    await page.keyboard.type('thanks');
-+    ok(await frame.evaluate(() => document.getElementById('input').value) === 'thanks', 'typing goes into its box');
-+    ok(!errs.length, `no page errors (${errs.join(' | ')})`);
-+  } catch (e) { fail++; console.log('  FAIL harness:', e?.stack || e); }
-+  finally { await browser.close().catch(() => {}); try { server.close(); } catch {} }
-+  console.log(`\n${pass} passed, ${fail} failed`);
-+  process.exit(fail ? 1 : 0);
-+}
-+main();
-+
-=== change test/test-panel-broker-e2e.mjs
-base 2eced580b036fe0508f01b81
-new 05c700cfa75a27a4b84e2ac7
-@@ 97 -0 +3
-+  // (a form's sign-in: the cookie comes with the redirect away from it)
-+  if (req.url.startsWith('/rlogin')) { res.writeHead(302, { location: '/me', 'set-cookie': 'JSESSIONID=redir; Path=/; HttpOnly' }); res.end(); return; }
-+  if (req.url.startsWith('/logout')) { res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'sid=; Path=/; Max-Age=0' }); res.end('<!doctype html><title>out</title>'); return; }
-@@ 109 -0 +8
-+// CB_PANEL_TEST_NO3P=1: a window whose Chrome blocks third-party cookies (its own setting, or a policy's)
-+const NO3P = process.env.CB_PANEL_TEST_NO3P === '1';
-+if (NO3P) {
-+  const d = path.join(profileBase, 'chrome-container-' + CB_PORT, 'Default');
-+  mkdirSync(d, { recursive: true });
-+  writeFileSync(path.join(d, 'Preferences'), JSON.stringify({ profile: { block_third_party_cookies: true, cookie_controls_mode: 1 } }));
-+  console.log('(a window that blocks third-party cookies)');
-+}
-@@ 346 -0 +7
-+  await loadOn(S3, `http://localhost:${APP}/rlogin`);
-+  const back3 = val(await c.send('Runtime.evaluate', { expression: 'document.title', returnByValue: true }, S3)) || '';
-+  ok(/JSESSIONID=redir/.test(back3), `a cookie set on a redirect (a form's sign-in) is sent to the page it goes to (${back3})`);
-+  await loadOn(S3, `http://localhost:${APP}/logout`);
-+  await loadOn(S3, `http://localhost:${APP}/me`);
-+  const back4 = val(await c.send('Runtime.evaluate', { expression: 'document.title', returnByValue: true }, S3)) || '';
-+  ok(!/sid=/.test(back4) && /lax=1/.test(back4), `and a sign-out that takes one away does (${back4})`);
-=== change test/test-review-loop-e2e.mjs
-base a40083de100e0144af33b56f
-new 2b6b4874a57be3766b236793
-@@ 48 -1 +1
--  if (has('[code_boss: Checking your plan found nothing')) return 'Building it now: BUILDING melons.\n' + C;
-+  if (has('Certified - go ahead with the plan')) return 'Building it now: BUILDING melons.\n' + C;
-@@ 105 -1 +3
--const state = () => fetch(B + '/api/state?limit=2000').then((r) => r.json());
-+// (a read again when its idle connection was dropped: a busy machine holds the server past the keep-alive, 2026-12-12)
-+const fetchAgain = async (url, opt) => { for (let i = 0; ; i++) { try { return await fetch(url, opt); } catch (e) { if (i >= 3 || (opt && opt.method === 'POST')) throw e; await sleep(500); } } };
-+const state = () => fetchAgain(B + '/api/state?limit=2000').then((r) => r.json());
-@@ 107 -1 +1
--const settled = async (ms = 60000) => {
-+const settled = async (ms = 240000) => {
-@@ 112 -1 +1
--    const ag = await fetch(B + '/api/subagents').then((r) => r.json()).catch(() => ({ agents: [] }));
-+    const ag = await fetchAgain(B + '/api/subagents').then((r) => r.json()).catch(() => ({ agents: [] }));
-@@ 120 -1 +1
--const say = async (text) => { await fetch(B + '/api/message', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, model: 'm' }) }); await settled(); };
-+const say = async (text) => { await fetchAgain(B + '/api/message', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, model: 'm' }) }); await settled(); };
-@@ 161 -1 +1
--  const r1 = await fetch(B + '/api/heads-up', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: huC && huC.noteId, outcome: 'dismissed' }) }).then((r) => r.json()).catch(() => ({}));
-+  const r1 = await fetchAgain(B + '/api/heads-up', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: huC && huC.noteId, outcome: 'dismissed' }) }).then((r) => r.json()).catch(() => ({}));
-@@ 191 -1 +1
--  console.log('\n[H] a feature\'s plan, passed: built without the developer approving it');
-+  console.log('\n[H] a feature\'s plan, passed: shown to the developer to certify, built only then (2026-12-12)');
-@@ 195 -3 +7
--  const toBuild = ev.find((e) => e.type === 'user-message' && e.source === 'review');
--  ok(ev.some((e) => e.type === 'work-check' && e.kind === 'design' && e.state === 'passed') && toBuild && /Checking your plan found nothing that should stop it - build it/.test(toBuild.content) && ev.some((e) => e.type === 'assistant-text' && /BUILDING melons/.test(e.content || '')), 'checked, the agent told to build it, and it went on');
--  ok(!ev.some((e) => e.type === 'hand-over'), 'no hand-over: the approach needs no approval');
-+  const shownH = ev.find((e) => e.type === 'assistant-text' && /DESIGN melons/.test(e.content || ''));
-+  ok(ev.some((e) => e.type === 'work-check' && e.kind === 'design' && e.state === 'passed') && shownH && shownH.plan && shownH.plan.kind === 'design' && shownH.certify && shownH.certify.kind === 'design' && ev.some((e) => e.type === 'hand-over'), 'checked, the plan shown on a card to certify, the turn handed over');
-+  ok(!ev.some((e) => e.type === 'user-message' && e.source === 'review') && !ev.some((e) => e.type === 'assistant-text' && /BUILDING melons/.test(e.content || '')), 'the agent is not told to build it, and does not');
-+  n0 = (await events()).length;
-+  await say('Certified - go ahead with the plan.');
-+  ev = after(await events(), n0);
-+  ok(ev.some((e) => e.type === 'assistant-text' && /BUILDING melons/.test(e.content || '')), 'certified: it is built');
-@@ 247 -1 +1
--      await fetch(B + '/api/message', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'please plan the fix for the kiwis', model: 'm' }) });
-+      await fetchAgain(B + '/api/message', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'please plan the fix for the kiwis', model: 'm' }) });
-@@ 286 -1 +1
--      await fetch(B + '/api/message', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'what is wrong with the cherries now?', model: 'm' }) });   // (a diagnosis: the plans' versions later are left as they are)
-+      await fetchAgain(B + '/api/message', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'what is wrong with the cherries now?', model: 'm' }) });   // (a diagnosis: the plans' versions later are left as they are)
-@@ 294 -1 +1
--      await page.waitForFunction(() => !checkRunning(), { timeout: 8000 }).catch(() => {});
-+      await page.waitForFunction(() => !checkRunning(), { timeout: 20000 }).catch(() => {});
-=== change test/test-review-loop-edges.mjs
-base 31054f28fb0f0887f1d73f12
-new 0f8b2fb4aab1a59263b3a310
-@@ 5 -2 +7
-- *   [2] a reviewer that fails, one with no REVIEW line, one with a REVIEW line that is not JSON: each a Heads up box,
-- *       the agent's text shown, nothing sent to the agent
-+ *   [2] a reviewer that fails, one with no REVIEW line, one with a REVIEW line that is not JSON: each tried 4 times, then
-+ *       taken as passed - the agent's text shown, no Heads up box, its line saying it is unchecked
-+ *   [2b] the same on a feature's plan (prod, 2026-12-12: "it doesn't show the plan and the user is kind of stuck"): the
-+ *       plan is shown, with Certify; on a destructive step: the developer is shown the step and asked
-+ *   [2c] a verdict that is there is read: after the STATUS line, under STATUS: FAILED, past 20,000 characters, on the
-+ *       lines after "REVIEW:", in the reply before a one-line answer to code_boss's note; given when asked for; given by
-+ *       the fresh check
-@@ 19 -1 +1
-- *       Stop on its row in the list of what runs does the same (a feature's plan: a Heads up box); it is in that list
-+ *       Stop on its row in the list of what runs does the same (a feature's plan too); it is in that list
-@@ 31 -0 +1
-+process.env.CB_CHECK_RETRY_MS = '40';
-@@ 47 -0 +2
-+let started = 0;   // checks started from their task (not ones asked again)
-+const freshChecks = () => started;
-@@ 57 -0 +3
-+  if (has('a feature whose check breaks')) return 'Plan.\n' + js(`return await done({ checked: "none", choices: "none", different: "none", kind: "design", show: "BROKEN-noline FEATURE-PLAN", brief: "x" });`);
-+  if (has('a step whose check breaks')) return 'Plan.\n' + js(`return await done({ checked: "none", choices: "none", different: "none", kind: "risky", show: "BROKEN-noline RISKY-STEP", brief: "x" });`);
-+  if (has('broke each of the')) return 'ASKING-FIRST: shall I go ahead?\n' + C;
-@@ 76 -1 +3
--  if (!latest.includes('<remote-workspace-result') || steps < REVIEW_STEPS) return `Reading the conversation, step ${steps + 1}.\n` + js('return await mainChat(3);');
-+  // (a long answer with no closing line is asked about: its short "it was complete" is then the last reply, and the verdict is in the one before)
-+  if (latest.includes('most likely CUT OFF')) return 'It was complete.';
-+  if (!latest.includes('[code_boss: your check is not finished') && (!latest.includes('<remote-workspace-result') || steps < REVIEW_STEPS)) { if (!latest.includes('<remote-workspace-result')) started++; return `Reading the conversation, step ${steps + 1}.\n` + js('return await mainChat(3);'); }
-@@ 79 -0 +8
-+  const asked = latest.includes('[code_boss: your check is not finished');
-+  const V = 'REVIEW: ' + JSON.stringify({ verdict: 'pass', findings: [F('low', 'high')] });
-+  if (/BROKEN-afterstatus/.test(task)) return 'All good.\nSTATUS: DONE\n' + V;
-+  if (/BROKEN-underfailed/.test(task)) return 'It does not hold.\nREVIEW: ' + JSON.stringify({ verdict: 'retry', findings: [F('high', 'high')] }) + '\nSTATUS: FAILED';
-+  if (/BROKEN-manylines/.test(task)) return Array.from({ length: 900 }, (_, i) => `Point ${i + 1}: file f${i * 7 % 101}.js holds up.`).join('\n') + '\n' + V + '\nSTATUS: DONE';
-+  if (/BROKEN-nextline/.test(task)) return 'Good.\n## REVIEW:\n```json\n' + JSON.stringify({ verdict: 'pass', findings: [F('low', 'high')] }, null, 2) + '\n```\nSTATUS: DONE';
-+  if (/BROKEN-whenasked/.test(task)) return asked ? V + '\nSTATUS: DONE' : 'Looked, all fine I think.\nSTATUS: DONE';
-+  if (/BROKEN-freshone/.test(task)) return freshChecks() > 1 ? V + '\nSTATUS: DONE' : 'Looked, all fine I think.\nSTATUS: DONE';
-@@ 108 -1 +3
--const state = () => fetch(B + '/api/state?limit=5000').then((r) => r.json());
-+// (a read again when its idle connection was dropped: on a slow disk the server is held past the keep-alive, 2026-12-12)
-+const get = async (p) => { for (let i = 0; ; i++) { try { return await fetch(B + p).then((r) => r.json()); } catch (e) { if (i >= 3) throw e; await sleep(500); } } };
-+const state = () => get('/api/state?limit=5000');
-@@ 144 -1 +25
--    ok(wc && wc.state === 'gave-up' && hu && /^I could not finish checking /.test(hu.title) && ev.some((e) => e.type === 'assistant-text' && new RegExp('BROKEN-' + c).test(e.content || '')) && !ev.some((e) => e.type === 'user-message' && e.source === 'review'), `${c}: a Heads up box, the text shown, nothing to the agent (${wc && wc.state}: ${String(wc && wc.note || '').slice(0, 70)})`);
-+    ok(wc && wc.state === 'passed' && wc.unfinished && wc.tries === 4 && !hu && ev.filter((e) => e.type === 'work-check').length === 1 && ev.filter((e) => e.type === 'work-check-done').length === 1 && ev.some((e) => e.type === 'assistant-text' && new RegExp('BROKEN-' + c).test(e.content || '')) && !ev.some((e) => e.type === 'user-message' && e.source === 'review'), `${c}: tried 4 times, then the text shown with no Heads up box, nothing to the agent (${wc && wc.state}: ${String(wc && wc.note || '').slice(0, 70)})`);
++  console.log('\n[6] a build that fails');
++  const had = readFileSync(APP, 'utf8');
++  for (const [how, text] of [['fails', 'FAIL-BUILD\n'], ['does not parse', 'BROKEN\n']]) {
++    await writeFile(path.join(PROJ, 'src', 'app.mjs'), text);
++    let err = '';
++    try { await rhRunHere({ project: PROJ, tree: TREE, log: () => {} }); } catch (e) { err = e.message; }
++    ok(readFileSync(APP, 'utf8') === had && (how === 'fails' ? /the build failed \(exit 3\) - nothing was changed:[\s\S]*told to fail/ : /does not parse - nothing was changed/).test(err), `${how}: the container keeps what it had (${err.split('\n')[0]})`);
 +  }
-+  CASE = '';
 +
-+  console.log('\n[2b] a check that breaks on a feature\'s plan, and on a destructive step');
-+  n0 = (await events()).length;
-+  await say('plan a feature whose check breaks');
-+  ev = after(await events(), n0);
-+  { const wc = ev.find((e) => e.type === 'work-check');
-+    ok(wc && wc.state === 'passed' && wc.unfinished && !ev.some((e) => e.type === 'heads-up') && ev.some((e) => e.type === 'assistant-text' && /FEATURE-PLAN/.test(e.content || '') && e.certify && e.certify.kind === 'design') && !ev.some((e) => e.type === 'user-message' && e.source === 'review'), `the feature's plan: shown, waiting on the developer's certification (${wc && wc.state})`); }
-+  n0 = (await events()).length;
-+  await say('take a step whose check breaks');
-+  ev = after(await events(), n0);
-+  { const hu = ev.find((e) => e.type === 'heads-up' && e.review);
-+    ok(hu && /RISKY-STEP/.test(hu.description) && ev.some((e) => e.type === 'assistant-text' && /ASKING-FIRST/.test(e.content || '')) && !mainReqs.some((t) => /the step you are about to take found nothing/.test(t)), 'the destructive step: shown in the box, and the developer asked, not taken'); }
++  console.log('\n[7] the command line');
++  const said = [];
++  ok((await rhCli(['--bogus'], { project: PROJ, log: (m) => said.push(m) })) === 2 && /not understood: --bogus - nothing was done/.test(said[0]), 'an unknown switch: nothing done');
++  const cli = spawnSync(process.execPath, [path.resolve('scripts/run-in-container.mjs'), '--rollback'], { encoding: 'utf8', env: process.env });
++  ok(cli.status === 1 && /FAILED: there is nothing to put back/.test(cli.stdout), `the script runs (${cli.stdout.trim().split('\n').pop()})`);
 +
-+  console.log('\n[2c] a verdict that is there is read');
-+  for (const [c, state, how] of [['afterstatus', 'passed', 1], ['underfailed', 'returned', 1], ['manylines', 'passed', 1], ['nextline', 'passed', 1], ['whenasked', 'passed', 1], ['freshone', 'passed', 2]]) {
-+    CASE = c; started = 0;
-+    n0 = (await events()).length;
-+    await say('make a broken check');
-+    ev = after(await events(), n0);
-+    const wc = ev.find((e) => e.type === 'work-check');
-+    const steps = ev.filter((e) => e.type === 'check-step');
-+    ok(wc && wc.state === state && !wc.unfinished && ((wc.passed || []).length + (wc.returned || []).length) === 1 && freshChecks() === how && steps.length && steps.every((s) => s.agentId === wc.agentId), `${c}: ${wc && wc.state}, its finding kept, ${freshChecks()} check(s) started, every step under its line`);
-@@ 192 -2 +6
--  const sideEv = await fetch(B + '/api/state?chat=side&limit=200').then((r) => r.json()).catch(() => ({}));
--  const sideRes = (sideEv.events || []).filter((e) => e.type === 'tool-result').map((e) => String(e.content || '')).join('\n');
-+  let sideEv = {}, sideRes = '';
-+  for (let i = 0; i < 100 && !/no check here/.test(sideRes); i++) {   // (settled() watches the main chat only)
-+    if (i) await sleep(300);
-+    sideEv = await get('/api/state?chat=side&limit=200');
-+    sideRes = (sideEv.events || []).filter((e) => e.type === 'tool-result').map((e) => String(e.content || '')).join('\n');
++  console.log('\n[8] GitLab not answering');
++  const mute = http.createServer(() => { /* never answers */ });
++  await new Promise((r) => mute.listen(0, '127.0.0.1', r));
++  const t0 = Date.now(); let e8 = '';
++  try { await sbpRemoteCommit({ source: `http://127.0.0.1:${mute.address().port}/g/tools.git`, creds: { token: 't' }, timeoutMs: 2000 }); } catch (e) { e8 = e.message; }
++  ok(/no answer within 2 s/.test(e8) && Date.now() - t0 < 8000, `given up at its limit (${Date.now() - t0} ms: ${e8})`);
++  mute.close(); mute.closeAllConnections?.();
++  let e8b = '';
++  try { await sbpRemoteCommit({ source: 'http://127.0.0.1:9/g/tools.git', creds: { token: 't' }, timeoutMs: 20000 }); } catch (e) { e8b = e.message; }
++  ok(/the repository could not be reached/.test(e8b), `not there: said (${e8b.slice(0, 100)})`);
++
++  console.log('\n[9] the release window\'s button');
++  const { runReleaseWindow } = await import('../src/release-ui.mjs');
++  // (a checkout with the script: the project folder, which has scripts\run-in-container.mjs copied in)
++  await writeFile(path.join(PROJ, 'src', 'app.mjs'), 'from the window\n');
++  await mk(path.join(PROJ, 'scripts', 'run-in-container.mjs'), readFileSync('scripts/run-in-container.mjs', 'utf8').replace("'../src/run-here.mjs'", JSON.stringify(new URL('../src/run-here.mjs', import.meta.url).href)));
++  writeFileSync(path.join(process.env.CB_HOME, '.code_boss', 'sandbox.json'), JSON.stringify({ tree: TREE }));
++  let url = '';
++  const win = runReleaseWindow({ mode: 'release', checkout: PROJ, selfPath: path.join(PROJ, 'scripts', 'release-window.mjs'), open: false, onReady: (r) => { url = r.url; }, log: () => {} });
++  for (let i = 0; i < 100 && !url; i++) await new Promise((r) => setTimeout(r, 50));
++  ok(!!url, 'the window is up');
++  if (url) {
++    const base = url.split('/?')[0], tok = new URL(url).searchParams.get('t');
++    const api = async (p, b) => (await fetch(base + p, { method: b ? 'POST' : 'GET', headers: { 'x-cb-token': tok, 'content-type': 'application/json' }, ...(b ? { body: JSON.stringify(b) } : {}) })).json();
++    const page = await (await fetch(url)).text();
++    ok(/id="runHere"/.test(page) && /GitLab down\?/.test(page), 'the page has the button');
++    const wait = async () => { for (let i = 0; i < 300; i++) { const s = await api('/api/state'); if (!s.job.running) return s; await new Promise((r) => setTimeout(r, 100)); } return null; };
++    await api('/api/run-here', {});
++    const s9 = await wait();
++    ok(s9 && s9.job.what === 'here' && s9.job.code === 0 && readFileSync(APP, 'utf8').includes('from the window') && s9.job.lines.some((l) => /build 3022 is in the container/.test(l)), `run: the folder's build is in the container (exit ${s9 && s9.job.code}: ${s9 && s9.job.lines.slice(-2).join(' | ')})`);
++    await api('/api/run-here', { back: true });
++    const s9b = await wait();
++    ok(s9b && s9b.job.what === 'back' && s9b.job.code === 0 && !readFileSync(APP, 'utf8').includes('from the window'), `back: the build before is back (${s9b && s9b.job.lines.slice(-1)[0]})`);
++    await api('/api/close', {});
 +  }
-@@ 203 -1 +2
--  console.log('\n[8] volume: 40 checks of 6 steps');
-+  const VOL = Number(process.env.CB_EDGE_VOLUME) || 40;   // (fewer on a busy machine)
-+  console.log(`\n[8] volume: ${VOL} checks of 6 steps`);
-@@ 208 -1 +1
--  for (let i = 0; i < 40; i++) { CASE = 'v' + i; await say(`volume check ${i}`); }
-+  for (let i = 0; i < VOL; i++) { CASE = 'v' + i; await say(`volume check ${i}`); }
-@@ 215 -1 +1
--  ok(done8 >= 40 + 8 && steps8 >= 40 * 6, `40 more checks done (${done8} in all), ${steps8} check steps recorded, in ${Math.round(took8 / 1000)} s`);
-+  ok(done8 >= VOL + 8 && steps8 >= VOL * 6, `${VOL} more checks done (${done8} in all), ${steps8} check steps recorded, in ${Math.round(took8 / 1000)} s`);
-@@ 217 -2 +2
--  const first = opening(0), last = opening(39);
--  const perTurn = (last.length - first.length) / 39;
-+  const first = opening(0), last = opening(VOL - 1);
-+  const perTurn = (last.length - first.length - (VOL < 40 ? 4000 : 0)) / (VOL - 1);   // (what comes once - the live state, recall - counts for more over fewer)
-@@ 274 -2 +3
--    const agS2 = await fetch(B + '/api/subagents').then((r) => r.json()).catch(() => ({ agents: [] }));
--    ok(!(agS2.agents || []).some((a) => a.id === wc.agentId && (a.state === 'running' || a.state === 'queued')), 'the check\'s sub-agent is not running');
-+    const runsS = async () => ((await get('/api/subagents')).agents || []).some((a) => a.id === wc.agentId && (a.state === 'running' || a.state === 'queued'));
-+    for (let i = 0; i < 60 && await runsS(); i++) await sleep(300);   // (a call under way ends first)
-+    ok(!(await runsS()), 'the check\'s sub-agent is not running');
-@@ 279 -1 +1
--    // the Stop on its row (POST /api/subagents/<id>/stop): a feature's plan, the agent waits on its check - a Heads up box
-+    // the Stop on its row (POST /api/subagents/<id>/stop): a feature's plan - shown, as a fix's plan is
-@@ 288 -1 +1
--    ok(Array.isArray(r.stopped) && wcD && wcD.state === 'stopped' && evD.some((e) => e.type === 'heads-up' && /The developer stopped my check of your plan/.test(e.title || '') && /STOP-DESIGN shown/.test(e.description || '')), `its row's Stop: stopped, and the design is in a Heads up box (${wcD && wcD.state})`);
-+    ok(Array.isArray(r.stopped) && wcD && wcD.state === 'stopped' && evD.some((e) => e.type === 'assistant-text' && /STOP-DESIGN shown/.test(e.content || '') && e.plan && e.plan.kind === 'design'), `its row's Stop: stopped, and the feature's plan is shown unchecked (${wcD && wcD.state})`);
-=== change test/test-review-loop-paths.mjs
-base dd5ee18f243207430fd62246
-new 9f55b75bc865f8a3f67f72ba
-@@ 6 -1 +1
-- *   [2] a feature's plan still open after its rounds: the agent is told not to build, the box says what is open
-+ *   [2] a feature's plan still open after its rounds: the plan is shown, the box says what is open
-@@ 26 -1 +1
--process.env.CB_HEADS_UP_IDLE_MS = '0';
-+process.env.CB_HEADS_UP_IDLE_MS = '0'; process.env.CB_CHECK_RETRY_MS = '40';
-@@ 159 -1 +1
--  ok(mainReqs.some((t) => /\[code_boss: Checking your plan did not clear it \(still open after 4 checks\)\. The developer has it in a Heads up box\. Do not start building/.test(t)), 'the agent is told not to start building');
-+  ok(ev.some((e) => e.type === 'assistant-text' && /DESIGN-LOOP plan, reworked/.test(e.content || '') && e.plan && e.certify), 'the plan is shown, the developer\'s to certify or not');
-@@ 161 -1 +1
--  ok(hu2 && hu2.title === 'Your plan still has open points after 4 checks' && /I have checked your plan 4 times/.test(hu2.description) && /round 4\)/.test(hu2.description) && /You have not started building it\./.test(hu2.description), `the box: what is still open, and that nothing was built (${hu2 && hu2.title})`);
-+  ok(hu2 && hu2.title === 'Your plan still has open points after 4 checks' && /I have checked your plan 4 times/.test(hu2.description) && /round 4\)/.test(hu2.description) && /The developer has been shown your plan as you had it\./.test(hu2.description), `the box: what is still open (${hu2 && hu2.title})`);
-@@ 179 -2 +2
--  ok(wc4 && wc4.state === 'gave-up' && /^My check stopped before it came to anything \(/.test(wc4.note || ''), `gave up, saying my check stopped (${String(wc4 && wc4.note).slice(0, 90)})`);
--  ok(hu4 && /I could not finish checking your plan/.test(hu4.title) && ev.some((e) => e.type === 'assistant-text' && /THROW-PLAN shown/.test(e.content || '')) && !ev.some((e) => e.type === 'user-message' && e.source === 'review'), 'a Heads up box, the plan shown unchecked, nothing to the agent');
-+  ok(wc4 && wc4.state === 'passed' && wc4.unfinished && wc4.tries === 4 && /^the check came to no verdict in 4 tries \(its run stopped: /.test(wc4.note || ''), `tried 4 times, then taken as passed, unchecked (${String(wc4 && wc4.note).slice(0, 90)})`);
-+  ok(!hu4 && ev.some((e) => e.type === 'assistant-text' && /THROW-PLAN shown/.test(e.content || '')) && !ev.some((e) => e.type === 'user-message' && e.source === 'review'), 'the plan shown, no Heads up box, nothing to the agent');
-=== change test/test-review-loop.mjs
-base 643873d84bb7febbda503d3e
-new 2aef1dd88fd2a17ed93d33fd
-@@ 32 -1 +1
--  ok(/THE PLAN:/.test(reviewTask({ kind: 'design', shown: 'P' })) && /build/.test(reviewTask({ kind: 'design' })), 'a feature\'s plan is checked as a plan to build');
-+  ok(/WHAT WILL BE SHOWN TO THE DEVELOPER:/.test(reviewTask({ kind: 'design', shown: 'P' })) && /to certify/.test(reviewTask({ kind: 'design' })), 'a feature\'s plan is checked as a plan to build');
-@@ 83 -1 +1
--  ok(/the step you are about to take/.test(gr.title) && /You have not taken the step\./.test(gr.description) && /You have not started building it\./.test(gd.description), 'a risky step is not taken and a feature not built: said so, not "shown"');
-+  ok(/the step you are about to take/.test(gr.title) && /You have not taken the step\./.test(gr.description) && /The developer has been shown your plan as you had it\./.test(gd.description) && /What you were about to do:\n\nDROP IT/.test(headsUpNote({ kind: 'risky', gaveUp: 'X', shown: 'DROP IT' }).description) && !/DROP IT/.test(headsUpNote({ kind: 'design', gaveUp: 'X', shown: 'DROP IT' }).description), 'a risky step is not taken: said so, with the step; a feature\'s plan is shown, as a fix\'s is');
-@@ 106 -0 +8
-+{
-+  const J = { verdict: 'pass', findings: [] }, L = 'REVIEW: ' + JSON.stringify(J);
-+  const { reviewFrom } = await import('../src/agent/review-loop.mjs');
-+  ok(parseReview('## Final REVIEW:\n```json\n' + JSON.stringify(J, null, 2) + '\n```').verdict === 'pass' && parseReview('REVIEW ' + JSON.stringify(J)).verdict === 'pass' && parseReview('Done.\n' + JSON.stringify(J)).verdict === 'pass', 'a heading with the JSON on the lines after it, no colon, the JSON alone - read');
-+  ok(parseReview('- I will review {x} next').error === 'it ended without a REVIEW line', 'a sentence about a review is not one');
-+  ok(reviewFrom(['It was complete.', L]).verdict === 'pass' && /not JSON/.test(reviewFrom(['nothing', 'REVIEW: {oops']).error) && /without/.test(reviewFrom([]).error), 'the verdict in the reply before a one-line answer counts; none: the most telling reason');
++  await win;
++} finally {
++  await rm(root, { recursive: true, force: true }).catch(() => {});
 +}
++console.log(`\n${pass} passed, ${fail} failed`);
++process.exit(fail ? 1 : 0);
 +
-=== change test/test-secret-env.mjs
-base f6a4963a5642df0007be3f84
-new 697aa24f48b07c998f79a29a
-@@ 20 -0 +2
-+// the one the agent's commands are given: npm's _auth=${BASE_64_AUTH_TOKEN} (the developer, 2026-12-12)
-+process.env.BASE_64_AUTH_TOKEN = 'ZGV2OnpxLW5wbS01MTE=';
-@@ 34 -1 +1
--    if (n++ === 0) { yield { choices: [{ delta: { content: 'Looking.\n<remote-workspace>\n<js>\nconst r = await node(["-e", "console.log(JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k]) => /KEY|TOKEN|SECRET/i.test(k)))))"]);\nreturn r.stdout;\n</js>\n</remote-workspace>' } }] }; return; }
-+    if (n++ === 0) { yield { choices: [{ delta: { content: 'Looking.\n<remote-workspace>\n<js>\nconst r = await node(["-e", "console.log(JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k]) => /KEY|TOKEN|SECRET/i.test(k))))); const v = Buffer.from(process.env.BASE_64_AUTH_TOKEN || ``, `base64`).toString(); console.log(v.startsWith(`dev:zq`) && v.length === 14 ? `arrived whole` : `not there`)"]);\nreturn r.stdout;\n</js>\n</remote-workspace>' } }] }; return; }
-@@ 54 -1 +1
--  const second = seen[1] || '';
-+  const second = seen.find((t) => /\\n(?:arrived whole|not there)/.test(t)) || seen[1] || '';   // (the call that carries the result)
-@@ 57 -0 +2
-+  ok(/\\narrived whole/.test(second), 'BASE_64_AUTH_TOKEN reaches it, whole');
-+  ok(!second.includes('ZGV2OnpxLW5wbS01MTE') && /#@BASE_64_AUTH_TOKEN[~#]/.test(second), `and the model sees its token, never the value (${(second.match(/BASE_64_AUTH_TOKEN[^,}]{0,60}/) || ['?'])[0]})`);
-=== change test/test-subagent-scratch.mjs
-base ef35acae9865beb55817470a
-new 74665839d33beac8d712bd46
-@@ 181 -1 +1
--  ok(/ADDING A FEATURE: plan it first and give the plan to done\(\{ kind: "design"/.test(p) && /The approach needs no approval from the developer/.test(p) && p.includes('commit it the same way (steps 5 and 6)'), 'a feature: its plan checked, no approval up front, and its change checked when done');
-+  ok(/ADDING A FEATURE: plan it first, and BUILD NOTHING UNTIL THE DEVELOPER HAS CERTIFIED THE PLAN\. Give it to done\(\{ kind: "design"/.test(p) && /ONLY AFTER THEY CERTIFY, build it/.test(p) && p.includes('commit it the same way (steps 5 and 6)'), 'a feature: its plan checked and certified before it is built (the developer, 2026-12-12), and its change checked when done');
-=== change test/test-turn-tags.mjs
-base 07fa01fecef6e0bb2cc1a316
-new 547fc0ef1f29f70e65f3ea4a
-@@ 37 -0 +6
-+console.log('\n[3] the developer\'s feedback opened the work again');
-+{
-+  ok(tt.reopensWork('Valid, I will fix it.\n<reopened/>\n<no-hand-over/>') && tt.reopensWork('x <open-again>') && !tt.reopensWork('write `<reopened/>` then') && !tt.reopensWork('it was reopened'), 'read from the reply, not from code or words');
-+  ok(sanitizeAssistantProse('Valid, I will fix it.\n<reopened/>\n<no-hand-over/>').trim() === 'Valid, I will fix it.', 'and never shown');
-+}
-+
+=== change test/test-sandbox-cmd-e2e.mjs
+base f55501063872ec47c7be080d
+new dd05e9ba3b08cb4ac14d7b11
+@@ 119 -0 +13
++  // GITLAB DOWN (the developer, 2026-12-15: "git failing shouldn't stop code boss from working"): a repository that does
++  // not answer at all, and one that is not there - the installed image is used, and the run says why
++  {
++    const mute = http.createServer(() => { /* never answers */ });
++    await new Promise((r) => mute.listen(0, '127.0.0.1', r));
++    const down = async (src) => { const lines = []; const t0 = Date.now(); const r = await runSandbox(['--yes', '--no-browser', '--no-tray'], { log: (l) => lines.push(l), env: { ...env, CB_UPDATE_SOURCE: src, CB_GITLAB_TOKEN: 'glpat-x', CB_SANDBOX_CHECK_MS: '3000' }, home: HOME, self: SELF }); return { ...r, text: lines.join('\n'), ms: Date.now() - t0 }; };
++    const rm1 = await down(`http://127.0.0.1:${mute.address().port}/incubator/tools.git`);
++    ok(rm1.code === 0 && rm1.started === false && rm1.url === r1.url && /GitLab could not be asked for a newer image \(the repository could not be reached: no answer within 3 s\) - starting the image already here \(build 2056\)/.test(rm1.text) && rm1.ms < 20000,
++      `a GitLab that does not answer: the image here is used, within its limit (${rm1.ms} ms: ${rm1.text.split('\n').find((l) => /GitLab could not/.test(l)) || rm1.text.slice(-160)})`);
++    mute.close(); mute.closeAllConnections?.();
++    const rm2 = await down('http://127.0.0.1:9/incubator/tools.git');
++    ok(rm2.code === 0 && rm2.started === false && /GitLab could not be asked for a newer image/.test(rm2.text), `a GitLab that is not there: the same (${rm2.text.split('\n').find((l) => /GitLab could not/.test(l)) || rm2.text.slice(-160)})`);
++  }
 === end
